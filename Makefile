@@ -125,6 +125,10 @@ microk8s-setup: ## Check/enable MicroK8s addons (dns, hostpath-storage, rbac, re
 bootstrap-control-plane: deploy-crds ## Apply Kustomize manifests to deploy Enterprise Shared Services (Authentik, Central Postgres, MinIO, Vault, Backstage, Tekton, ArgoCD)
 	@echo -e "${GREEN}==> Deploying Enterprise Shared Services Control Plane...${NC}"
 	@bash platform/bootstrap/01-deploy-control-plane.sh
+	@echo -e "${GREEN}==> Waiting for OpenBao and applying its SPIRE/PKI/SPIFFE structure (idempotent)...${NC}"
+	@$(KUBECTL) rollout status deploy/openbao-master -n drr-corpshared-secr-internal --timeout=300s
+	@$(KUBECTL) rollout status deploy/spire-server-placeholder -n drr-corpshared-secr-internal --timeout=300s
+	@$(MAKE) --no-print-directory bootstrap-spire
 
 .PHONY: import-dashboards
 import-dashboards: ## Generate and import declarative OpenSearch Dashboards, Visualizations, and Saved Searches (also prunes orphans)
@@ -164,6 +168,11 @@ deploy-tenant-infra: ## Deploy tenant common infrastructure overlay (usage: make
 	@if [ -z "$(TENANT)" ]; then echo -e "${RED}Error: TENANT parameter required. Example: make deploy-tenant-infra TENANT=swfabrik-latam${NC}"; exit 1; fi
 	@echo -e "${GREEN}==> Deploying tenant infrastructure: platform/kustomize/overlays/tenants/$(TENANT)...${NC}"
 	@$(KUBECTL) apply -k platform/kustomize/overlays/tenants/$(TENANT)
+	@echo -e "${GREEN}==> Waiting for the tenant OpenBao and applying its baseline (idempotent)...${NC}"
+	@$(KUBECTL) get deploy tenant-openbao -n drr-tnt-$(TENANT)-dev >/dev/null 2>&1 && \
+		$(KUBECTL) rollout status deploy/tenant-openbao -n drr-tnt-$(TENANT)-dev --timeout=300s && \
+		$(MAKE) --no-print-directory bootstrap-tenant-openbao TENANT=$(TENANT) || \
+		echo -e "${YELLOW}No tenant-openbao in drr-tnt-$(TENANT)-dev; baseline skipped${NC}"
 	@echo -e "${GREEN}==> Tenant infrastructure $(TENANT) applied successfully!${NC}"
 
 .PHONY: test-unit

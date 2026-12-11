@@ -1002,3 +1002,9 @@ Tudo da sessão está commitado e com push (itens 44 a 52). Próximos passos, em
 - **Prazo:** até 08/12/2026, com ~2 h por dia e mais horas no fim de semana.
 - **Feito (02/12, sem commit):** `specs/02-resilient-orchestration-demo.md`, ADR-0024 e o `cell-simulator` em `apps/examples/cell-simulator` (Python só com a biblioteca padrão; estados `IDLE/BUSY/FAULT`, idempotência por `commandId`, falhas determinísticas `delay`, `hang`, `error`, `drop_response`, `device_fault`; `make test-cell-simulator`: 20 testes passando). **Não validado:** imagem não construída, nada implantado no cluster.
 - **Pendente:** fluxo no Temporal, job no Tekton, namespace/NetworkPolicy/manifests, stack CDK, histórias e ensaio.
+
+### 56. Perfis de Uso Focados do cluster (ADR-0025) `[dono: Claude — status: implementado, não aplicado no cluster]`
+- **Motivo (11/12):** o notebook (62 GB, sem swap) chega a 80% de RAM. Os pods somam 13,1 GB; o Chrome sozinho ocupa ~48 GB, então fechar abas rende mais que qualquer perfil, mas os perfis liberam ~9–10 GB do cluster sem parar o MicroK8s.
+- **Feito:** `platform/profiles/profiles.toml` (core, iam-lab, platform-dev, cicd, obs, tenant-backend, tenant-full, full), `scripts/usage_profile.py` (plan por padrão; `apply` muda), alvos `make profile-list|status|plan|up|down|restore` e `make test-profiles` (11 testes offline passando). `plan` testado contra o cluster real (somente leitura).
+- **Proteções:** OpenBao (central e dos tenants) e o `central-postgres` nunca são desligados; réplicas guardadas em anotação; ArgoCD tem o sync automático pausado nos namespaces afetados e restaurado depois.
+- **Não validado:** nenhum `apply` foi executado ainda; falta confirmar as dependências de cada perfil (subir cada um e olhar pods em CrashLoop) e a retomada do ArgoCD. Uso: `make profile-plan PROFILE=iam-lab` e, depois da revisão, `make profile-up PROFILE=iam-lab`. Voltar ao normal: `make profile-restore`.

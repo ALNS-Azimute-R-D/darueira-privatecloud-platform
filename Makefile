@@ -694,3 +694,32 @@ bootstrap-jsreport-templates: ## Load the BookAnything jsreport templates (platf
 .PHONY: test-cell-simulator
 test-cell-simulator: ## Run the cell-simulator unit tests (Python standard library only, no cluster needed)
 	@cd apps/examples/cell-simulator && python3 -I -m unittest discover -s tests
+
+# ---- Focused Usage Profiles (ADR-0025): run only what a task needs -----------------------------------
+.PHONY: profile-list
+profile-list: ## List the usage profiles (platform/profiles/profiles.toml)
+	@python3 scripts/usage_profile.py list
+
+.PHONY: profile-status
+profile-status: ## Show what is running, what is paused by a profile and the pod memory per namespace
+	@python3 scripts/usage_profile.py status
+
+.PHONY: profile-plan
+profile-plan: ## Read-only: what a profile would change (usage: make profile-plan PROFILE=iam-lab[,obs] [TENANT=swfabrik-europe])
+	@python3 scripts/usage_profile.py plan $(PROFILE) $(if $(TENANT),--tenant $(TENANT),)
+
+.PHONY: profile-up
+profile-up: ## MUTATING: run only the profile(s), scale the rest to 0 (usage: make profile-up PROFILE=tenant-backend TENANT=swfabrik-europe)
+	@python3 scripts/usage_profile.py apply $(PROFILE) $(if $(TENANT),--tenant $(TENANT),)
+
+.PHONY: profile-down
+profile-down: ## MUTATING: back to the minimum (profile "core")
+	@python3 scripts/usage_profile.py apply core
+
+.PHONY: profile-restore
+profile-restore: ## MUTATING: restore everything that a profile paused (profile "full")
+	@python3 scripts/usage_profile.py apply full
+
+.PHONY: test-profiles
+test-profiles: ## Unit tests of the profile logic (offline, no cluster)
+	@python3 -I -m unittest discover -s scripts/tests -p 'test_usage_profile.py'

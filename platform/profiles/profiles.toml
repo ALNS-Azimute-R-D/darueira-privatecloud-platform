@@ -1,0 +1,93 @@
+# Focused Usage Profiles (ADR-0025).
+#
+# A profile is a set of workloads (Deployments/StatefulSets in the drr-* namespaces) that should be RUNNING.
+# `scripts/profile.py` scales everything else in the drr-* namespaces to 0 and restores it on demand.
+# Patterns are `namespace/workload` globs. `{tenant}` is replaced by --tenant (e.g. swfabrik-europe).
+# A profile's `exclude` wins over anything it inherits through `extends`. Profiles combine by union.
+#
+# The memory figures in `description` are estimates from `kubectl top` on 2026-12-11 (pods only).
+
+[defaults]
+# Never scaled down: OpenBao (central and per tenant) must not be restarted (it comes back sealed) and the central PostgreSQL
+# backs OpenFGA and the control plane (stopping it sent OpenFGA to CrashLoopBackOff on 2026-11-23).
+protected = [
+  "drr-corpshared-secr-internal/*",
+  "drr-tnt-*/tenant-openbao",
+  "drr-corpshared-plat/central-postgres",
+]
+
+[profile.core]
+description = "Minimum control plane: central PostgreSQL, OpenBao, APISIX gateway (~1.5 GB)"
+include = [
+  "drr-corpshared-plat/apisix-gateway",
+  "drr-corpshared-plat/central-minio",
+]
+
+[profile.iam-lab]
+description = "IAM / authorization lab: Keycloak, Authentik (+LDAP), OpenFGA, authz service, Kafka (~3.5 GB)"
+extends = ["core"]
+include = [
+  "drr-corpshared-plat/keycloak-server",
+  "drr-corpshared-plat/authentik-server",
+  "drr-corpshared-plat/authentik-ldap-outpost",
+  "drr-corpshared-plat/openfga",
+  "drr-corpshared-plat/drr-iam-authz-svc",
+  "drr-corpshared-plat/drr-tenant-svc",
+  "drr-corpshared-plat/message-broker-kafka",
+]
+
+[profile.platform-dev]
+description = "Platform services development: tenant/authz/orchestrator services, operator, OpenFGA, Kafka (~3 GB)"
+extends = ["core"]
+include = [
+  "drr-corpshared-plat/keycloak-server",
+  "drr-corpshared-plat/openfga",
+  "drr-corpshared-plat/drr-iam-authz-svc",
+  "drr-corpshared-plat/drr-tenant-svc",
+  "drr-corpshared-plat/message-broker-kafka",
+  "drr-corpshared-mgmt/drr-env-orchestrator-svc",
+  "drr-corpshared-mgmt/darueira-operator",
+]
+
+[profile.cicd]
+description = "CI/CD: Forgejo, Nexus, Tekton, ArgoCD with the SSO they need (~4 GB; Nexus alone is 2 GB)"
+extends = ["core"]
+include = [
+  "drr-corpshared-plat/forgejo-git",
+  "drr-corpshared-plat/nexus-oss",
+  "drr-corpshared-plat/keycloak-server",
+  "drr-corpshared-plat/authentik-server",
+  "drr-corpshared-plat/authentik-ldap-outpost",
+  "drr-corpshared-mgmt/argocd-*",
+  "drr-corpshared-mgmt/tekton-*",
+  "drr-corpshared-mgmt/el-forgejo-webhook-listener",
+]
+
+[profile.obs]
+description = "Observability: Prometheus, Grafana, OpenSearch, OTel, Alertmanager, exporters (~2 GB)"
+include = [
+  "drr-corpshared-obs/*",
+]
+
+[profile.tenant-backend]
+description = "Backend work for one tenant (needs --tenant): its PaaS infra and backend services, no frontends (~3-4 GB)"
+extends = ["core"]
+include = [
+  "drr-tnt-{tenant}-dev/*",
+  "drr-corpshared-plat/keycloak-server",
+  "drr-corpshared-plat/message-broker-rabbitmq",
+]
+exclude = [
+  "drr-tnt-{tenant}-dev/app-*",
+]
+
+[profile.tenant-full]
+description = "Everything of one tenant, frontends included (needs --tenant)"
+extends = ["tenant-backend"]
+include = [
+  "drr-tnt-{tenant}-dev/*",
+]
+
+[profile.full]
+description = "Everything, as the cluster was before profiles (~13 GB)"
+include = ["*"]

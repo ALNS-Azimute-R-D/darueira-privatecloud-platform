@@ -16,14 +16,22 @@ import urllib.request
 import urllib.parse
 import urllib.error
 
+
+def _need(name):
+    """Credentials come from the environment (the Makefile reads them from the cluster); never from code."""
+    value = os.environ.get(name)
+    if not value:
+        raise SystemExit(f"{name} is not set. Run through 'make bootstrap-spire', which reads it from the cluster.")
+    return value
+
 OPENBAO_HOST = os.environ.get("OPENBAO_HOST", "openbao-master.drr-corpshared-secr-internal.svc.cluster.local:8200")
 OPENBAO_ADDR = f"http://{OPENBAO_HOST}"
-OPENBAO_TOKEN = os.environ.get("OPENBAO_TOKEN", "darueira-root-token")
+OPENBAO_TOKEN = _need("OPENBAO_TOKEN")
 
 POSTGRES_HOST = os.environ.get("POSTGRES_HOST", "central-postgres.drr-corpshared-plat.svc.cluster.local")
 POSTGRES_PORT = int(os.environ.get("POSTGRES_PORT", "5432"))
 POSTGRES_USER = os.environ.get("POSTGRES_USER", "drr_admin")
-POSTGRES_PASS = os.environ.get("POSTGRES_PASS", "change-me-in-openbao")
+POSTGRES_PASS = _need("POSTGRES_PASS")
 
 SPIRE_POD = os.environ.get("SPIRE_POD", "deploy/spire-server-placeholder")
 SPIRE_NS = os.environ.get("SPIRE_NS", "drr-corpshared-secr-internal")
@@ -65,6 +73,11 @@ WORKLOAD_ENTRIES = [
         "name": "globex-security-audit",
         "spiffe_id": f"spiffe://{TRUST_DOMAIN}/ns/drr-tnt-globex/sa/globex-security-audit",
         "selectors": ["k8s:ns:drr-tnt-globex", "k8s:sa:globex-security-audit"]
+    },
+    {
+        "name": "swfabrik-latam-svcs",
+        "spiffe_id": f"spiffe://{TRUST_DOMAIN}/ns/drr-tnt-swfabrik-latam-dev/sa/default",
+        "selectors": ["k8s:ns:drr-tnt-swfabrik-latam-dev"]
     },
     {
         "name": "swfabrik-foodmarket-svcs",
@@ -139,13 +152,21 @@ def bootstrap_spire_server():
             print(f"    [✓] Workload already registered: {item['name']} -> {spiffe_id}")
 
 
+def _has_ca(mount):
+    try:
+        with urllib.request.urlopen(f"{OPENBAO_ADDR}/v1/{mount}/ca/pem", timeout=10) as resp:
+            return b"BEGIN CERTIFICATE" in resp.read()
+    except Exception:
+        return False
+
+
 def bootstrap_openbao_pki():
     print("--> Bootstrapping OpenBao Master PKI Engine (Root & Intermediate CA)...")
     # 1. Mount Root PKI
     openbao_request("sys/mounts/pki", data={"type": "pki", "config": {"max_lease_ttl": "87600h"}}, method="POST")
 
-    # 2. Generate Root CA if not exists
-    try:
+    # 2. Generate Root CA only when the mount has none (re-runs must not create new issuers)
+    if not _has_ca("pki"):
         openbao_request("pki/root/generate/internal", data={
             "common_name": "Darueira Enterprise Root CA",
             "ttl": "87600h",
@@ -153,29 +174,29 @@ def bootstrap_openbao_pki():
             "key_bits": 2048
         }, method="POST")
         print("    [✓] Generated Darueira Enterprise Root CA in OpenBao")
-    except Exception:
+    else:
         print("    [✓] Darueira Root CA already present")
 
     # 3. Mount Intermediate PKI
     openbao_request("sys/mounts/pki_int", data={"type": "pki", "config": {"max_lease_ttl": "43800h"}}, method="POST")
 
-    # 4. Generate Intermediate CSR & Sign with Root CA
-    csr_res = openbao_request("pki_int/intermediate/generate/internal", data={
-        "common_name": "Darueira Workload Intermediate CA",
-        "ttl": "43800h",
-        "key_type": "rsa",
-        "key_bits": 2048
-    }, method="POST")
-    if csr_res and "data" in csr_res:
-        csr = csr_res["data"]["csr"]
+    # 4. Intermediate CSR signed by the Root, only when the intermediate has no signed CA yet
+    if not _has_ca("pki_int"):
+        csr_res = openbao_request("pki_int/intermediate/generate/internal", data={
+            "common_name": "Darueira Workload Intermediate CA",
+            "ttl": "43800h",
+            "key_type": "rsa",
+            "key_bits": 2048
+        }, method="POST")
         sign_res = openbao_request("pki/root/sign-intermediate", data={
-            "csr": csr,
+            "csr": csr_res["data"]["csr"],
             "common_name": "Darueira Workload Intermediate CA",
             "ttl": "43800h"
         }, method="POST")
-        cert = sign_res["data"]["certificate"]
-        openbao_request("pki_int/intermediate/set-signed", data={"certificate": cert}, method="POST")
+        openbao_request("pki_int/intermediate/set-signed", data={"certificate": sign_res["data"]["certificate"]}, method="POST")
         print("    [✓] Signed & Installed Darueira Workload Intermediate CA")
+    else:
+        print("    [✓] Intermediate CA already present")
 
     # 5. Workload Role
     openbao_request("pki_int/roles/darueira-workload-role", data={
@@ -225,6 +246,12 @@ def bootstrap_openbao_spiffe_auth():
             path "secret/data/tenants/globex/*" { capabilities = ["create", "read", "update", "delete", "list"] }
             path "transit/encrypt/tenant-globex-key" { capabilities = ["update"] }
             path "transit/decrypt/tenant-globex-key" { capabilities = ["update"] }
+            path "pki_int/issue/darueira-workload-role" { capabilities = ["create", "update"] }
+        """,
+        "tenant-swfabrik-latam": """
+            path "secret/data/tenants/swfabrik-latam/*" { capabilities = ["create", "read", "update", "delete", "list"] }
+            path "transit/encrypt/tenant-swfabrik-latam-key" { capabilities = ["update"] }
+            path "transit/decrypt/tenant-swfabrik-latam-key" { capabilities = ["update"] }
             path "pki_int/issue/darueira-workload-role" { capabilities = ["create", "update"] }
         """,
         "tenant-swfabrik-europe": """
@@ -285,6 +312,19 @@ def bootstrap_openbao_spiffe_auth():
             "token_ttl": "1h"
         },
         {
+            "name": "tenant-swfabrik-latam-role",
+            "user_claim": "sub",
+            "bound_claims": {
+                "sub": [
+                    f"spiffe://{TRUST_DOMAIN}/ns/drr-tnt-swfabrik-latam-dev/sa/default"
+                ]
+            },
+            "bound_audiences": ["openbao", "vault"],
+            "role_type": "jwt",
+            "token_policies": ["tenant-swfabrik-latam", "default"],
+            "token_ttl": "1h"
+        },
+        {
             "name": "tenant-swfabrik-europe-role",
             "user_claim": "sub",
             "bound_claims": {
@@ -342,7 +382,7 @@ def bootstrap_openbao_secrets_engines():
 
     # 2. Transit Encryption Engine
     openbao_request("sys/mounts/transit", data={"type": "transit"}, method="POST")
-    for key_name in ["tenant-acme-key", "tenant-globex-key", "tenant-swfabrik-key", "platform-core-key"]:
+    for key_name in ["tenant-acme-key", "tenant-globex-key", "tenant-swfabrik-key", "tenant-swfabrik-latam-key", "platform-core-key"]:
         openbao_request(f"transit/keys/{key_name}", data={"type": "aes256-gcm96"}, method="POST")
         print(f"    [✓] Configured Transit Key: {key_name} (AES-256-GCM)")
 

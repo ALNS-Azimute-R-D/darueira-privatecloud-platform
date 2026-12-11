@@ -466,21 +466,29 @@ validate-openfga: ## Run authz/tests.fga.yaml against the live OpenFGA (throw-aw
 .PHONY: bootstrap-spire
 bootstrap-spire: ## Configure SPIRE Workload Registrations and OpenBao PKI, SPIFFE Auth & Dynamic Secrets
 	@echo -e "${GREEN}==> Bootstrapping SPIRE Workload Identity & OpenBao Dynamic Secrets...${NC}"
-	@$(KUBECTL) port-forward -n drr-corpshared-secr-internal svc/openbao-master 8200:8200 >/dev/null 2>&1 & \
+	@TOKEN=$$($(KUBECTL) exec -n drr-corpshared-secr-internal deploy/openbao-master -- sh -c '. /vault/data/.vault-keys.env; printf %s "$$ROOT_TOKEN"'); \
+	PGPASS=$$($(KUBECTL) get sts central-postgres -n drr-corpshared-plat -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="POSTGRES_PASSWORD")].value}'); \
+	$(KUBECTL) port-forward -n drr-corpshared-secr-internal svc/openbao-master 8200:8200 >/dev/null 2>&1 & \
 	PF_PID=$$!; \
 	sleep 2; \
-	OPENBAO_HOST="127.0.0.1:8200" python3 scripts/bootstrap_spire_openbao.py; \
+	OPENBAO_TOKEN="$$TOKEN" POSTGRES_PASS="$$PGPASS" OPENBAO_HOST="127.0.0.1:8200" python3 scripts/bootstrap_spire_openbao.py; \
 	EXIT_CODE=$$?; \
 	kill $$PF_PID 2>/dev/null || true; \
 	exit $$EXIT_CODE
 
+.PHONY: bootstrap-tenant-openbao
+bootstrap-tenant-openbao: ## Idempotent baseline (KV, Transit, AppRole, policies) in each PaaS tenant OpenBao; TENANT=<name> for one
+	@KUBECTL="$(KUBECTL)" python3 scripts/bootstrap_tenant_openbao.py $(TENANT)
+
 .PHONY: validate-spire
 validate-spire: ## Validate SPIRE Workload Identity, SVID tokens, OpenBao PKI, SPIFFE Auth and Dynamic Secrets
 	@echo -e "${GREEN}==> Validating SPIRE Workload Identity & OpenBao Dynamic Secrets...${NC}"
-	@$(KUBECTL) port-forward -n drr-corpshared-secr-internal svc/openbao-master 8200:8200 >/dev/null 2>&1 & \
+	@TOKEN=$$($(KUBECTL) exec -n drr-corpshared-secr-internal deploy/openbao-master -- sh -c '. /vault/data/.vault-keys.env; printf %s "$$ROOT_TOKEN"'); \
+	PGPASS=$$($(KUBECTL) get sts central-postgres -n drr-corpshared-plat -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="POSTGRES_PASSWORD")].value}'); \
+	$(KUBECTL) port-forward -n drr-corpshared-secr-internal svc/openbao-master 8200:8200 >/dev/null 2>&1 & \
 	PF_PID=$$!; \
 	sleep 2; \
-	OPENBAO_HOST="127.0.0.1:8200" python3 scripts/validate_spire_openbao.py; \
+	OPENBAO_TOKEN="$$TOKEN" POSTGRES_PASS="$$PGPASS" OPENBAO_HOST="127.0.0.1:8200" python3 scripts/validate_spire_openbao.py; \
 	EXIT_CODE=$$?; \
 	kill $$PF_PID 2>/dev/null || true; \
 	exit $$EXIT_CODE

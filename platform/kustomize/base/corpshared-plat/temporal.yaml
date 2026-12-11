@@ -1,4 +1,16 @@
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: temporal-dynamicconfig
+  namespace: drr-corpshared-plat
+  labels:
+    app.kubernetes.io/name: temporal
+data:
+  # temporalio/server (not auto-setup) expects this file to exist; empty means built-in defaults.
+  docker.yaml: |
+    {}
+---
+apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: temporal-pvc
@@ -45,9 +57,36 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # temporalio/server (unlike the deprecated auto-setup) does not touch the schema: apply the versioned
+        # schema of this release to both databases before the server starts. Idempotent.
+        - name: schema-update
+          image: temporalio/admin-tools:1.32.3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: SQL_PASSWORD
+              value: "change-me-in-openbao"
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              H=central-postgres.drr-corpshared-plat.svc.cluster.local
+              S=/etc/temporal/schema/postgresql/v12
+              temporal-sql-tool --plugin postgres12 --ep $H -p 5432 -u drr_admin --db drr_temporal_db update-schema -d $S/temporal/versioned
+              temporal-sql-tool --plugin postgres12 --ep $H -p 5432 -u drr_admin --db drr_temporal_visibility_db update-schema -d $S/visibility/versioned
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
       containers:
         - name: temporal-server
-          image: temporalio/auto-setup:1.24.2
+          image: temporalio/server:1.32.3
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -123,6 +162,9 @@ spec:
           volumeMounts:
             - name: temporal-data
               mountPath: /data
+            - name: dynamicconfig
+              mountPath: /etc/temporal/config/dynamicconfig/docker.yaml
+              subPath: docker.yaml
           startupProbe:
             tcpSocket:
               port: 7233
@@ -148,6 +190,9 @@ spec:
         - name: temporal-data
           persistentVolumeClaim:
             claimName: temporal-pvc
+        - name: dynamicconfig
+          configMap:
+            name: temporal-dynamicconfig
 ---
 apiVersion: v1
 kind: Service
@@ -202,7 +247,7 @@ spec:
       containers:
         - name: temporal-ui
           # 2.58 ships its own config/docker.yaml (rendered from the environment): do not mount anything over /home/ui-server/config.
-          image: temporalio/ui:2.58.1
+          image: temporalio/ui:2.60.1
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

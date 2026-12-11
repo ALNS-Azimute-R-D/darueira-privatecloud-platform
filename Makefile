@@ -690,3 +690,7 @@ bootstrap-nifi-access: ## Re-grant NiFi access (node certificate + OIDC admin) a
 .PHONY: bootstrap-jsreport-templates
 bootstrap-jsreport-templates: ## Load the BookAnything jsreport templates (platform/jsreport/templates) into jsreport
 	@python3 scripts/bootstrap_jsreport_templates.py
+
+.PHONY: test-cell-simulator
+test-cell-simulator: ## Run the cell-simulator unit tests (Python standard library only, no cluster needed)
+	@cd apps/examples/cell-simulator && python3 -I -m unittest discover -s tests

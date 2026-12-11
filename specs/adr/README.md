@@ -26,3 +26,4 @@ This directory contains Architecture Decision Records (ADRs) following the MADR 
 - [ADR-0021: OpenFGA on a Persistent Datastore and Store/Model Provisioning from `authz/schema.fga`](0021-openfga-persistent-datastore-and-model-provisioning-from-schema.md)
 - [ADR-0022: drr-iam-authz-svc Hardening — Keycloak JWKS Validation and an Internal-Only API](0022-iam-authz-service-hardening-jwks-validation-and-internal-only-api.md)
 - [ADR-0023: APISIX Admin Plane Not Published, Admin Key from a Secret](0023-apisix-admin-plane-not-published-and-no-literal-admin-key.md)
+- [ADR-0024: Device Simulator with Fault Injection for a Resilient Orchestration Demo](0024-cell-simulator-with-fault-injection-for-resilient-orchestration-demo.md)

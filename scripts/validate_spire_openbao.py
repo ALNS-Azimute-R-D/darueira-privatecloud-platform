@@ -20,7 +20,7 @@ OPENBAO_HOST = os.environ.get("OPENBAO_HOST", "openbao-master.drr-corpshared-sec
 OPENBAO_ADDR = f"http://{OPENBAO_HOST}"
 OPENBAO_TOKEN = os.environ.get("OPENBAO_TOKEN") or sys.exit("OPENBAO_TOKEN is not set; run through make validate-spire")
 
-SPIRE_POD = os.environ.get("SPIRE_POD", "deploy/spire-server-placeholder")
+SPIRE_POD = os.environ.get("SPIRE_POD", "pod/spire-server-0")
 SPIRE_NS = os.environ.get("SPIRE_NS", "drr-corpshared-secr-internal")
 TRUST_DOMAIN = "darueira.local"
 

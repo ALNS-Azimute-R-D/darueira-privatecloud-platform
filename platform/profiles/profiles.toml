@@ -12,6 +12,7 @@
 # backs OpenFGA and the control plane (stopping it sent OpenFGA to CrashLoopBackOff on 2026-11-23).
 protected = [
   "drr-corpshared-secr-internal/*",
+  "drr-corpshared-secr-spire/*",
   "drr-tnt-*/tenant-openbao",
   "drr-corpshared-plat/central-postgres",
 ]

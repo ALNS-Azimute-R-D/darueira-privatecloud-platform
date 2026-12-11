@@ -1,64 +1,34 @@
-apiVersion: apps/v1
-kind: Deployment
+# SPIRE server (ADR-0026). Persistent datastore and keys: restarts keep entries and CA.
+apiVersion: v1
+kind: ServiceAccount
 metadata:
-  name: spire-server-placeholder
+  name: spire-server
   namespace: drr-corpshared-secr-internal
-  labels:
-    app.kubernetes.io/name: spire-server
-    darueira.io/tier: enterprise-shared
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: spire-server
-  template:
-    metadata:
-      labels:
-        app.kubernetes.io/name: spire-server
-        darueira.io/tier: enterprise-shared
-    spec:
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        fsGroup: 10001
-        seccompProfile:
-          type: RuntimeDefault
-      containers:
-        - name: spire-server
-          image: ghcr.io/spiffe/spire-server:1.9.4
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
-            capabilities:
-              drop:
-                - ALL
-          command: ["/opt/spire/bin/spire-server", "run", "-config", "/opt/spire/conf/server/server.conf"]
-          ports:
-            - containerPort: 8081
-              name: grpc
-          resources:
-            requests:
-              cpu: 100m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 256Mi
-          volumeMounts:
-            - name: spire-config
-              mountPath: /opt/spire/conf/server
-            - name: spire-data
-              mountPath: /run/spire/data
-            - name: tmp
-              mountPath: /tmp
-      volumes:
-        - name: spire-config
-          configMap:
-            name: spire-server-config
-        - name: spire-data
-          emptyDir: {}
-        - name: tmp
-          emptyDir: {}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: spire-server
+rules:
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["nodes", "pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: spire-server
+subjects:
+  - kind: ServiceAccount
+    name: spire-server
+    namespace: drr-corpshared-secr-internal
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: spire-server
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -73,6 +43,9 @@ data:
       trust_domain = "darueira.local"
       data_dir = "/run/spire/data"
       log_level = "INFO"
+      ca_ttl = "720h"
+      default_x509_svid_ttl = "1h"
+      default_jwt_svid_ttl = "5m"
     }
     plugins {
       DataStore "sql" {
@@ -81,10 +54,129 @@ data:
           connection_string = "/run/spire/data/datastore.sqlite3"
         }
       }
-      KeyManager "memory" {
-        plugin_data {}
+      KeyManager "disk" {
+        plugin_data {
+          keys_path = "/run/spire/data/keys.json"
+        }
+      }
+      NodeAttestor "k8s_psat" {
+        plugin_data {
+          clusters = {
+            "darueira-lab" = {
+              service_account_allow_list = ["drr-corpshared-secr-spire:spire-agent"]
+            }
+          }
+        }
+      }
+      Notifier "k8sbundle" {
+        plugin_data {
+          namespace = "drr-corpshared-secr-spire"
+          config_map = "spire-bundle"
+          config_map_key = "bundle.crt"
+        }
       }
     }
+    health_checks {
+      listener_enabled = true
+      bind_address = "0.0.0.0"
+      bind_port = "8080"
+      live_path = "/live"
+      ready_path = "/ready"
+    }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: spire-server-pvc
+  namespace: drr-corpshared-secr-internal
+  labels:
+    app.kubernetes.io/name: spire-server
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: darueira-host-storage
+  volumeName: pv-drr-spire-server
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: spire-server
+  namespace: drr-corpshared-secr-internal
+  labels:
+    app.kubernetes.io/name: spire-server
+    darueira.io/tier: enterprise-shared
+spec:
+  replicas: 1
+  serviceName: spire-server
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spire-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spire-server
+        darueira.io/tier: enterprise-shared
+    spec:
+      serviceAccountName: spire-server
+      nodeSelector:
+        kubernetes.io/hostname: nbalns-mifcom-lnx-01
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: spire-server
+          image: ghcr.io/spiffe/spire-server:1.12.2
+          args: ["-config", "/opt/spire/conf/server/server.conf"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - containerPort: 8081
+              name: grpc
+            - containerPort: 8080
+              name: health
+          livenessProbe:
+            httpGet: {path: /live, port: health}
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: {path: /ready, port: health}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          volumeMounts:
+            - name: spire-config
+              mountPath: /opt/spire/conf/server
+              readOnly: true
+            - name: spire-data
+              mountPath: /run/spire/data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: spire-config
+          configMap:
+            name: spire-server-config
+        - name: spire-data
+          persistentVolumeClaim:
+            claimName: spire-server-pvc
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

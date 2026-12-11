@@ -28,3 +28,4 @@ This directory contains Architecture Decision Records (ADRs) following the MADR 
 - [ADR-0023: APISIX Admin Plane Not Published, Admin Key from a Secret](0023-apisix-admin-plane-not-published-and-no-literal-admin-key.md)
 - [ADR-0024: Device Simulator with Fault Injection for a Resilient Orchestration Demo](0024-cell-simulator-with-fault-injection-for-resilient-orchestration-demo.md)
 - [ADR-0025: Focused Usage Profiles for the Local Cluster](0025-focused-usage-profiles-for-the-local-cluster.md)
+- [ADR-0026: Real SPIRE — Persistent Server, Node Agent and SPIFFE CSI Driver](0026-real-spire-persistent-server-node-agent-and-csi-driver.md)

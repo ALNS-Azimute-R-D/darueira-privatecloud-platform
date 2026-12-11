@@ -1,0 +1,15 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny-and-spire-node-rules
+  namespace: drr-corpshared-secr-spire
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEntities:
+        - host
+  egress:
+    - toEntities:
+        - cluster
+        - host
+        - kube-apiserver

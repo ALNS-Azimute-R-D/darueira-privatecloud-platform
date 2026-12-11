@@ -1,0 +1,52 @@
+# End-to-end proof of ADR-0026: a pod with the csi.spiffe.io volume fetches an X.509 SVID and a JWT SVID from the
+# node agent. Run through `make validate-spire-agent` (namespace and service account must have a registration entry).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: spire-selftest
+  labels:
+    app.kubernetes.io/name: spire-selftest
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: x509
+      image: ghcr.io/spiffe/spire-agent:1.12.2
+      command: ["/opt/spire/bin/spire-agent", "api", "fetch", "x509", "-socketPath", "/spiffe-workload-api/spire-agent.sock"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      volumeMounts:
+        - name: spiffe-workload-api
+          mountPath: /spiffe-workload-api
+          readOnly: true
+    - name: jwt
+      image: ghcr.io/spiffe/spire-agent:1.12.2
+      command: ["/opt/spire/bin/spire-agent", "api", "fetch", "jwt", "-audience", "openbao", "-socketPath", "/spiffe-workload-api/spire-agent.sock"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      volumeMounts:
+        - name: spiffe-workload-api
+          mountPath: /spiffe-workload-api
+          readOnly: true
+  volumes:
+    - name: spiffe-workload-api
+      csi:
+        driver: csi.spiffe.io
+        readOnly: true

@@ -127,7 +127,7 @@ bootstrap-control-plane: deploy-crds ## Apply Kustomize manifests to deploy Ente
 	@bash platform/bootstrap/01-deploy-control-plane.sh
 	@echo -e "${GREEN}==> Waiting for OpenBao and applying its SPIRE/PKI/SPIFFE structure (idempotent)...${NC}"
 	@$(KUBECTL) rollout status deploy/openbao-master -n drr-corpshared-secr-internal --timeout=300s
-	@$(KUBECTL) rollout status deploy/spire-server-placeholder -n drr-corpshared-secr-internal --timeout=300s
+	@$(KUBECTL) rollout status sts/spire-server -n drr-corpshared-secr-internal --timeout=300s
 	@$(MAKE) --no-print-directory bootstrap-spire
 
 .PHONY: import-dashboards
@@ -149,6 +149,7 @@ validate-grafana-dashboards: ## Evaluate every Grafana dashboard query on the li
 validate-manifests: ## Validate all Kustomize base manifests
 	@echo -e "${GREEN}==> Validating Kustomize base manifests...${NC}"
 	$(KUBECTL) kustomize platform/kustomize/base/corpshared-secr-internal > /dev/null
+	$(KUBECTL) kustomize platform/kustomize/base/corpshared-secr-spire > /dev/null
 	$(KUBECTL) kustomize platform/kustomize/base/corpshared-plat > /dev/null
 	$(KUBECTL) kustomize platform/kustomize/base/corpshared-obs > /dev/null
 	$(KUBECTL) kustomize platform/kustomize/base/corpshared-mgmt > /dev/null
@@ -501,6 +502,11 @@ validate-spire: ## Validate SPIRE Workload Identity, SVID tokens, OpenBao PKI, S
 	EXIT_CODE=$$?; \
 	kill $$PF_PID 2>/dev/null || true; \
 	exit $$EXIT_CODE
+
+.PHONY: validate-spire-agent
+validate-spire-agent: ## End-to-end: a pod gets X.509/JWT SVIDs via the SPIFFE CSI volume and logs in to OpenBao with them
+	@$(KUBECTL) port-forward -n drr-corpshared-secr-internal svc/openbao-master 8200:8200 >/dev/null 2>&1 & PF=$$!; \
+	sleep 2; KUBECTL="$(KUBECTL)" OPENBAO_HOST="127.0.0.1:8200" python3 scripts/validate_spire_agent.py; RC=$$?; kill $$PF 2>/dev/null; exit $$RC
 
 .PHONY: bootstrap-sidecars
 bootstrap-sidecars: ## Deploy Envoy PEP and OPA PDP sidecar ConfigMaps and protected tenant workloads

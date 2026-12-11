@@ -579,3 +579,31 @@ spec:
               operator: In
               values:
                 - nbalns-mifcom-lnx-01
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-drr-spire-server
+  labels:
+    darueira.io/volume: spire-server
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: darueira-host-storage
+  claimRef:
+    name: spire-server-pvc
+    namespace: drr-corpshared-secr-internal
+  hostPath:
+    path: /mnt/FileBuckets01/darueira-platform/data/corpshared-secr/spire-server
+    type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - nbalns-mifcom-lnx-01

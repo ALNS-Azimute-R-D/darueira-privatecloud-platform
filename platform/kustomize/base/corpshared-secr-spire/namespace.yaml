@@ -1,0 +1,12 @@
+# Agent and CSI driver need hostPath/hostPID/privileged containers (ADR-0026): this is the only privileged
+# namespace of the control plane; everything else stays "restricted".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: drr-corpshared-secr-spire
+  labels:
+    darueira.io/tier: enterprise-shared
+    darueira.io/plane: control-plane-security-node
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged

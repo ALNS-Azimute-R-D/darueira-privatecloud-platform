@@ -33,10 +33,13 @@ POSTGRES_PORT = int(os.environ.get("POSTGRES_PORT", "5432"))
 POSTGRES_USER = os.environ.get("POSTGRES_USER", "drr_admin")
 POSTGRES_PASS = _need("POSTGRES_PASS")
 
-SPIRE_POD = os.environ.get("SPIRE_POD", "deploy/spire-server-placeholder")
+SPIRE_POD = os.environ.get("SPIRE_POD", "pod/spire-server-0")
 SPIRE_NS = os.environ.get("SPIRE_NS", "drr-corpshared-secr-internal")
 TRUST_DOMAIN = "darueira.local"
-PARENT_ID = f"spiffe://{TRUST_DOMAIN}/spire/agent/k8s-cluster"
+# Node alias: every attested agent of the cluster (k8s_psat) belongs to it, so workload entries do not depend on
+# a node-specific agent ID (ADR-0026).
+CLUSTER_NAME = os.environ.get("SPIRE_CLUSTER", "darueira-lab")
+PARENT_ID = f"spiffe://{TRUST_DOMAIN}/k8s-cluster-nodes"
 
 WORKLOAD_ENTRIES = [
     {
@@ -137,6 +140,14 @@ def bootstrap_spire_server():
     except Exception as e:
         print(f"    Notice listing SPIRE entries: {e}")
         raw_output = ""
+
+    if PARENT_ID not in raw_output:
+        alias_cmd = (f"microk8s kubectl exec -n {SPIRE_NS} {SPIRE_POD} -- /opt/spire/bin/spire-server entry create "
+                     f"-node -spiffeID {PARENT_ID} -parentID spiffe://{TRUST_DOMAIN}/spire/server "
+                     f"-selector k8s_psat:cluster:{CLUSTER_NAME}")
+        res = subprocess.run(alias_cmd, shell=True, capture_output=True, text=True)
+        print(f"    [{'✓' if res.returncode == 0 else '!'}] Node alias {PARENT_ID}" + ("" if res.returncode == 0 else f": {res.stderr.strip()}"))
+        raw_output += PARENT_ID
 
     for item in WORKLOAD_ENTRIES:
         spiffe_id = item["spiffe_id"]

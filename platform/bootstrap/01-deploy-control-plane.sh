@@ -93,6 +93,8 @@ ${KUBECTL} apply -f "${REPO_ROOT}/platform/kustomize/base/storage-pvs.yaml"
 # 3. Deploy Security & Secrets Internal Base (OpenBao / SPIRE / cert-manager)
 log_info "Applying Base Kustomize: corpshared-secr-internal..."
 ${KUBECTL} apply -k "${REPO_ROOT}/platform/kustomize/base/corpshared-secr-internal"
+log_info "Applying Base Kustomize: corpshared-secr-spire (SPIRE agent + SPIFFE CSI driver, ADR-0026)..."
+${KUBECTL} apply -k "${REPO_ROOT}/platform/kustomize/base/corpshared-secr-spire"
 
 # 3. Deploy Platform Persistence, Identity & Messaging (Postgres 17, MinIO, Nexus, Stalwart, Keycloak, Kafka)
 log_info "Applying Base Kustomize: corpshared-plat..."

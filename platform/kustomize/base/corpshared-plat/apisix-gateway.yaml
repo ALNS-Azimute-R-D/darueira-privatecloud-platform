@@ -115,7 +115,7 @@ spec:
           command:
             - /bin/sh
             - -c
-            - cp -r /usr/local/apisix/conf/* /conf-dest/ && cp -f /config-source/* /conf-dest/ && cp -r /usr/local/apisix/apisix/* /apisix-lib-dest/ && sed -i 's/local port = port_from_host or api_ctx.var.server_port/local port = port_from_host or (proto == "https" and "443" or "80")/g' /apisix-lib-dest/init.lua && sed -i 's/local host = http_host/local host = http_host:match("^([^:]+)") or http_host/g' /apisix-lib-dest/init.lua
+            - cp -r /usr/local/apisix/conf/* /conf-dest/ && cp -f /config-source/* /conf-dest/ && cp -r /usr/local/apisix/apisix/* /apisix-lib-dest/ && { grep -q 'local port = port_from_host or api_ctx.var.server_port' /apisix-lib-dest/init.lua && grep -q 'local host = http_host' /apisix-lib-dest/init.lua || { echo 'FATAL - init.lua patch targets not found, APISIX image changed, see backlog item 58' >&2; exit 1; }; } && sed -i 's/local port = port_from_host or api_ctx.var.server_port/local port = port_from_host or (proto == "https" and "443" or "80")/g' /apisix-lib-dest/init.lua && sed -i 's/local host = http_host/local host = http_host:match("^([^:]+)") or http_host/g' /apisix-lib-dest/init.lua
           volumeMounts:
             - name: config-source
               mountPath: /config-source

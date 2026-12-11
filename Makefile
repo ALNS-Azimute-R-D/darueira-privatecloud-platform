@@ -19,6 +19,11 @@ FGA_BIN ?= $(shell which fga 2>/dev/null || echo "$$HOME/.local/bin/fga")
 KUBECTL ?= $(shell which kubectl 2>/dev/null || echo "microk8s kubectl")
 REGISTRY ?= localhost:32000
 
+# Local, untracked credentials for the validation scripts (never commit). Example file content:
+#   VALIDATE_ANDRE_PASSWORD=<your current Authentik password for andre.nascimento>
+-include $(HOME)/.config/darueira/validate.env
+export VALIDATE_ANDRE_PASSWORD
+
 .PHONY: help
 help: ## Display this help message
 	@echo -e "${CYAN}================================================================${NC}"
@@ -395,12 +400,12 @@ bootstrap-tenant-keycloak: ## Configure Tenant Keycloak IAM, Central SSO Identit
 .PHONY: validate-iam
 validate-iam: ## Run end-to-end authentication and token claims assertions for corporate users
 	@echo -e "${GREEN}==> Validating IAM Federation & Keycloak OIDC Authentication...${NC}"
-	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- python3 < scripts/validate_iam_federation.py
+	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- env VALIDATE_ANDRE_PASSWORD="$$VALIDATE_ANDRE_PASSWORD" python3 < scripts/validate_iam_federation.py
 
 .PHONY: validate-stalwart
 validate-stalwart: ## Validate Stalwart Mail integration with Keycloak OIDC, JMAP mailboxes, and IMAP/SMTP flows
 	@echo -e "${GREEN}==> Validating Stalwart Mail Server OIDC, JMAP, and IMAP4rev2/SMTP flows...${NC}"
-	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- python3 < scripts/validate_stalwart_iam.py
+	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- env VALIDATE_ANDRE_PASSWORD="$$VALIDATE_ANDRE_PASSWORD" python3 < scripts/validate_stalwart_iam.py
 
 .PHONY: bootstrap-nexus
 bootstrap-nexus: ## Configure Sonatype Nexus OSS with Authentik LDAP and corporate repositories
@@ -410,7 +415,7 @@ bootstrap-nexus: ## Configure Sonatype Nexus OSS with Authentik LDAP and corpora
 .PHONY: validate-nexus
 validate-nexus: ## Validate Sonatype Nexus OSS LDAP authentication, RBAC, and Docker Registry v2 API
 	@echo -e "${GREEN}==> Validating Sonatype Nexus OSS LDAP IAM & Repositories...${NC}"
-	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- python3 < scripts/validate_nexus_iam.py
+	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- env VALIDATE_ANDRE_PASSWORD="$$VALIDATE_ANDRE_PASSWORD" python3 < scripts/validate_nexus_iam.py
 
 .PHONY: bootstrap-forgejo
 bootstrap-forgejo: ## Configure Forgejo Git with Keycloak Central OIDC, multi-tenant orgs, repos and webhooks
@@ -420,7 +425,7 @@ bootstrap-forgejo: ## Configure Forgejo Git with Keycloak Central OIDC, multi-te
 .PHONY: validate-forgejo
 validate-forgejo: ## Validate Forgejo Git Keycloak OIDC authentication, multi-tenant orgs, Smart HTTP and Tekton CI webhooks
 	@echo -e "${GREEN}==> Validating Forgejo Git Server Keycloak OIDC IAM & Multi-Tenancy...${NC}"
-	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- python3 < scripts/validate_forgejo_iam.py
+	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- env VALIDATE_ANDRE_PASSWORD="$$VALIDATE_ANDRE_PASSWORD" python3 < scripts/validate_forgejo_iam.py
 
 .PHONY: bootstrap-backstage
 bootstrap-backstage: ## Configure Spotify Backstage IDP with Keycloak OIDC Client and corporate roles
@@ -430,7 +435,7 @@ bootstrap-backstage: ## Configure Spotify Backstage IDP with Keycloak OIDC Clien
 .PHONY: validate-backstage
 validate-backstage: ## Validate Spotify Backstage IDP OIDC authentication, Catalog Entities, and Software Templates
 	@echo -e "${GREEN}==> Validating Spotify Backstage IDP OIDC & Software Templates...${NC}"
-	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- python3 < scripts/validate_backstage_iam.py
+	$(KUBECTL) exec -i -n drr-corpshared-plat deploy/authentik-server -c server -- env VALIDATE_ANDRE_PASSWORD="$$VALIDATE_ANDRE_PASSWORD" python3 < scripts/validate_backstage_iam.py
 
 .PHONY: test-prometheus-rules
 test-prometheus-rules: ## Check and unit-test the Prometheus alerting rules with promtool (offline, via docker)

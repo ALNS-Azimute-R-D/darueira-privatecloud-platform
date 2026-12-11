@@ -165,7 +165,10 @@ def bootstrap():
         usr.email = u_info["email"]
         usr.is_active = True
         usr.attributes.update(u_info.get("attributes", {}))
-        usr.set_password(u_info["password"])
+        # Only seed the password when the user is created: re-running the bootstrap must not reset a password
+        # that someone changed later (the seed value is a test default).
+        if created:
+            usr.set_password(u_info["password"])
         usr.save()
 
         # Sync groups

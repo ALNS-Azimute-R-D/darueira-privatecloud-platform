@@ -21,7 +21,7 @@ TEST_USERS = [
     {
         "username": "andre.nascimento",
         "email": "andre.nascimento@darueira.local",
-        "password": "Darueira@2026!",
+        "password": os.environ.get("VALIDATE_ANDRE_PASSWORD") or "Darueira@2026!",
         "role": "role-platform-architect",
         "expected_role_type": "Admin"
     },

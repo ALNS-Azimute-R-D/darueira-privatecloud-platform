@@ -7,6 +7,7 @@ Tests:
 3. Asserts tenant, roles, position, employee_type, and group memberships.
 """
 
+import os
 import sys
 import json
 import base64
@@ -20,7 +21,7 @@ CLIENT_SECRET = "darueira-oidc-secret-key-2026"
 TEST_USERS = [
     {
         "username": "andre.nascimento",
-        "password": "Darueira@2026!",
+        "password": os.environ.get("VALIDATE_ANDRE_PASSWORD") or "Darueira@2026!",
         "expected_tenant": "darueira-corp",
         "expected_employee_type": "employee",
         "expected_groups": [

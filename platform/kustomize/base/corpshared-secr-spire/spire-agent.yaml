@@ -122,6 +122,43 @@ spec:
       hostPID: true
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
+      initContainers:
+        # Boot-order guard (item 63): the agent crashes ("could not open attestation stream ... lookup spire-server")
+        # when it starts before CoreDNS/the SPIRE server. Bounded wait, fail-open after ~10 min.
+        - name: wait-for-spire-server
+          image: alpine/k8s:1.31.13
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: WAIT_HOST
+              value: "spire-server.drr-corpshared-secr-internal.svc.cluster.local"
+            - name: WAIT_PORT
+              value: "8081"
+          command:
+            - sh
+            - -c
+            - |
+              i=0
+              until nc -z -w 3 "$WAIT_HOST" "$WAIT_PORT"; do
+                i=$((i+1))
+                if [ "$i" -ge 120 ]; then echo "$WAIT_HOST:$WAIT_PORT still not ready after ~10 min; continuing anyway"; exit 0; fi
+                echo "waiting for $WAIT_HOST:$WAIT_PORT ($i/120)"
+                sleep 5
+              done
+              echo "$WAIT_HOST:$WAIT_PORT ready"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
       containers:
         - name: spire-agent
           image: ghcr.io/spiffe/spire-agent:1.12.2

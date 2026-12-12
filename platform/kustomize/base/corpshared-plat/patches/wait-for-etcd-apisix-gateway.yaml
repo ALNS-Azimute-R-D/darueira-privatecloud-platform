@@ -1,0 +1,46 @@
+# Boot-order guard (backlog item 63): wait (bounded, fail-open after ~10 min) until etcd accepts connections
+# before the app starts. Without it, after a cluster (re)start the app crashes and restarts until the dependency
+# (or CoreDNS) is up. The etcd wait also covers DNS: nc fails until the name resolves.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apisix-gateway
+  namespace: drr-corpshared-plat
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: wait-for-etcd
+          image: alpine/k8s:1.31.13
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: WAIT_HOST
+              value: "apisix-etcd.drr-corpshared-plat.svc.cluster.local"
+            - name: WAIT_PORT
+              value: "2379"
+          command:
+            - sh
+            - -c
+            - |
+              i=0
+              until nc -z -w 3 "$WAIT_HOST" "$WAIT_PORT"; do
+                i=$((i+1))
+                if [ "$i" -ge 120 ]; then echo "$WAIT_HOST:$WAIT_PORT still not ready after ~10 min; continuing anyway"; exit 0; fi
+                echo "waiting for $WAIT_HOST:$WAIT_PORT ($i/120)"
+                sleep 5
+              done
+              echo "$WAIT_HOST:$WAIT_PORT ready"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi

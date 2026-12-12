@@ -174,6 +174,12 @@ deploy-tenant-infra: ## Deploy tenant common infrastructure overlay (usage: make
 		$(KUBECTL) rollout status deploy/tenant-openbao -n drr-tnt-$(TENANT)-dev --timeout=300s && \
 		$(MAKE) --no-print-directory bootstrap-tenant-openbao TENANT=$(TENANT) || \
 		echo -e "${YELLOW}No tenant-openbao in drr-tnt-$(TENANT)-dev; baseline skipped${NC}"
+	@echo -e "${GREEN}==> Federating the tenant (MinIO client + Clavex Central IdP in the tenant Keycloak, idempotent)...${NC}"
+	@$(KUBECTL) get deploy tenant-keycloak -n drr-tnt-$(TENANT)-dev >/dev/null 2>&1 && \
+		$(KUBECTL) rollout status deploy/tenant-keycloak -n drr-tnt-$(TENANT)-dev --timeout=300s && \
+		{ $(MAKE) --no-print-directory bootstrap-tenant-federation TENANT=$(TENANT) || \
+		echo -e "${YELLOW}Federation skipped: the tenant realm/central IdP must exist first (make bootstrap-tenant-keycloak), then run make bootstrap-tenant-federation TENANT=$(TENANT)${NC}"; } || \
+		echo -e "${YELLOW}No tenant-keycloak in drr-tnt-$(TENANT)-dev; federation skipped${NC}"
 	@echo -e "${GREEN}==> Tenant infrastructure $(TENANT) applied successfully!${NC}"
 
 .PHONY: test-unit
@@ -489,6 +495,15 @@ bootstrap-spire: ## Configure SPIRE Workload Registrations and OpenBao PKI, SPIF
 .PHONY: bootstrap-tenant-openbao
 bootstrap-tenant-openbao: ## Idempotent baseline (KV, Transit, AppRole, policies) in each PaaS tenant OpenBao; TENANT=<name> for one
 	@KUBECTL="$(KUBECTL)" python3 scripts/bootstrap_tenant_openbao.py $(TENANT)
+
+.PHONY: bootstrap-tenant-federation
+bootstrap-tenant-federation: ## Tenant MinIO OIDC client + Clavex Central IdP in the tenant Keycloak, idempotent (TENANT=swfabrik-europe|swfabrik-latam)
+	@if [ -z "$(TENANT)" ]; then echo -e "${RED}Error: TENANT parameter required${NC}"; exit 1; fi
+	@KUBECTL="$(KUBECTL)" python3 scripts/bootstrap_tenant_federation.py --tenant $(patsubst swfabrik-%,%,$(TENANT))
+
+.PHONY: validate-tenant-federation
+validate-tenant-federation: ## Read-only checks of the tenant federation (IdPs, MinIO client, secrets, MinIO env)
+	@for t in $(if $(TENANT),$(patsubst swfabrik-%,%,$(TENANT)),europe latam); do KUBECTL="$(KUBECTL)" python3 scripts/bootstrap_tenant_federation.py --tenant $$t --validate || exit 1; done
 
 .PHONY: validate-spire
 validate-spire: ## Validate SPIRE Workload Identity, SVID tokens, OpenBao PKI, SPIFFE Auth and Dynamic Secrets

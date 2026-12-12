@@ -33,3 +33,7 @@ patches:
   - path: patches/wait-for-keycloak-apache-nifi.yaml
   - path: patches/wait-for-keycloak-temporal-ui.yaml
   - path: patches/wait-for-keycloak-drr-iam-authz-svc.yaml
+  - path: patches/wait-for-etcd-apisix-gateway.yaml
+  - path: patches/wait-for-postgres-stalwart-mail.yaml
+  - path: patches/wait-for-minio-jsreport.yaml
+  - path: patches/wait-for-temporal-frontend-temporal-ui.yaml

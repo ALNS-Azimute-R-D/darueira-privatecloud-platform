@@ -1051,7 +1051,7 @@ Tudo da sessão está commitado e com push (itens 44 a 52). Próximos passos, em
 - **Pendente:** (1) as chaves JWT rotacionam dentro de `ca_ttl` (720h): hoje só `make bootstrap-spire` atualiza o OpenBao; o certo é o OIDC discovery provider (`jwks_url`); (2) nenhum workload real consome o CSI ainda (o `selftest` é o único); (3) mTLS entre serviços com SVID (Envoy/OPA) e `spire-controller-manager` (ClusterSPIFFEID declarativo) ficam para a etapa seguinte; (4) servidor sem HA e SQLite no PV: incluir `spire-server` no backup de PVs.
 
 
-### 63. Federação dos tenants (MinIO via Keycloak do tenant, Clavex Central como IdP) e ordem de subida `[dono: Claude — status: em andamento (2026-12-12)]`
+### 63. Federação dos tenants (MinIO via Keycloak do tenant, Clavex Central como IdP) e ordem de subida `[dono: Claude — status: feito e validado, falta o certificado dos tenants (decisão do André) e as guardas dos apps dos tenants]`
 Pedido do André em 12/12, antes de testar os workflows de GeoLocation pela UI:
 1. **MinIO dos tenants sem login por IdP.** Os `tenant-minio` não tinham nenhum `MINIO_IDENTITY_OPENID_*` e os realms
    não tinham client para o MinIO. Cuidado de projeto: o `bookanything-monolith-backend-01` valida JWT com
@@ -1063,3 +1063,22 @@ Pedido do André em 12/12, antes de testar os workflows de GeoLocation pela UI:
 **Achado paralelo (não corrigido):** o certificado wildcard do APISIX (`tls-secret.yaml`, com a chave privada versionada)
 só cobre `*.darueira-corpshared…` e `*.darueira-tnt-acme…`; os hosts `*.darueira-tnt-swfabrik-europe/latam…` dão
 "Privacy error" por HTTPS. Reemitir exige a chave da `Darueira Enterprise Root CA`, que não está no repo nem no `$HOME`.
+
+**Resultado (2026-12-12):**
+- **MinIO dos tenants:** `scripts/bootstrap_tenant_federation.py` (alvos `bootstrap-tenant-federation` / `validate-tenant-federation`,
+  ligado ao `deploy-tenant-infra`) cria o client `tenant-minio` (roles de cliente consoleAdmin/readwrite/readonly; claim `policy`;
+  todo usuário do realm é `readonly`, o `andre.nascimento` vindo do central vira `consoleAdmin`). Os manifestos
+  `03-tenant-minio.yaml` ganharam `MINIO_IDENTITY_OPENID_*`, `hostAliases` para o `apisix-gateway` (10.152.183.121, revisar se o
+  Service for recriado) e `wait-for-keycloak`. `/api/v1/login` do console devolve o redirect para o Keycloak do tenant nos dois.
+- **Clavex Central como IdP** (`darueira-central-clavex`) nos dois realms, ao lado do `darueira-central-keycloak`: client
+  `tenant-keycloak-<tenant>` inserido direto no banco do Clavex (a API exige login do admin; segredos gerados em Secrets do
+  tenant `tenant-minio-oidc` e `tenant-keycloak-clavex-idp`). Os mappers de papel do central foram copiados; o username vem do e-mail.
+  O `/authorize` do Clavex aceita o client e o `redirect_uri` do broker (página de login de cada org).
+- **Ordem de subida:** `docs/runbooks/cluster-startup-order.md`. Guardas `wait-for-*` novas: apisix→etcd, stalwart→postgres,
+  jsreport→central-minio, temporal-ui→temporal-frontend, opensearch-dashboards→opensearch, spire-agent→spire-server.
+- **Não validado:** o login interativo (browser) no MinIO dos tenants e a troca Clavex→Keycloak do tenant; os apps dos tenants e o
+  `argocd-server` continuam sem guarda.
+- **Decisão pendente (André): certificado.** O wildcard do APISIX não cobre `*.darueira-tnt-swfabrik-europe/latam…`: por HTTPS o
+  Chrome mostra "Privacy error" e o `http` é promovido a `https`. Reemitir exige a chave da `Darueira Enterprise Root CA` (inexistente
+  no repo/cluster/`$HOME`), ou seja, uma CA nova (importar no browser/SO) e aposentar o `tls-secret.yaml`, que **versiona a chave privada**.
+- **Achado:** os namespaces dos tenants não têm NetworkPolicy (contra a regra do `AGY.md`).

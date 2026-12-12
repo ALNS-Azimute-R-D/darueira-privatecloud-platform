@@ -62,3 +62,6 @@ configMapGenerator:
       labels:
         app.kubernetes.io/name: grafana
         darueira.io/tier: enterprise-shared
+
+patches:
+  - path: patches/wait-for-opensearch-opensearch-dashboards.yaml

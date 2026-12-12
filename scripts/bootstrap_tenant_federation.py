@@ -131,7 +131,7 @@ def ensure_minio_client(kc, t, cfg, minio_admin):
     uris = [f"{s}://{h}/oauth_callback" for h in minio_hosts(t) for s in ("http", "https")]
     rep = {"clientId": MINIO_CLIENT, "name": f"MinIO console ({t})", "enabled": True, "protocol": "openid-connect",
            "publicClient": False, "standardFlowEnabled": True, "directAccessGrantsEnabled": False, "serviceAccountsEnabled": False,
-           "redirectUris": uris, "webOrigins": ["+"], "secret": sec, "attributes": {"pkce.code.challenge.method": "S256"}}
+           "redirectUris": uris, "webOrigins": ["+"], "secret": sec, "attributes": {"pkce.code.challenge.method": ""}}
     found = kc.req("GET", f"{realm}/clients?clientId={MINIO_CLIENT}")
     if found:
         cid = found[0]["id"]

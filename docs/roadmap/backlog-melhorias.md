@@ -1051,7 +1051,7 @@ Tudo da sessão está commitado e com push (itens 44 a 52). Próximos passos, em
 - **Pendente:** (1) as chaves JWT rotacionam dentro de `ca_ttl` (720h): hoje só `make bootstrap-spire` atualiza o OpenBao; o certo é o OIDC discovery provider (`jwks_url`); (2) nenhum workload real consome o CSI ainda (o `selftest` é o único); (3) mTLS entre serviços com SVID (Envoy/OPA) e `spire-controller-manager` (ClusterSPIFFEID declarativo) ficam para a etapa seguinte; (4) servidor sem HA e SQLite no PV: incluir `spire-server` no backup de PVs.
 
 
-### 63. Federação dos tenants (MinIO via Keycloak do tenant, Clavex Central como IdP) e ordem de subida `[dono: Claude — status: feito e validado, falta o certificado dos tenants (decisão do André) e as guardas dos apps dos tenants]`
+### 63. Federação dos tenants (MinIO via Keycloak do tenant, Clavex Central como IdP) e ordem de subida `[dono: Claude — status: feito e validado; falta André confiar na CA nova no browser, e as guardas dos apps dos tenants]`
 Pedido do André em 12/12, antes de testar os workflows de GeoLocation pela UI:
 1. **MinIO dos tenants sem login por IdP.** Os `tenant-minio` não tinham nenhum `MINIO_IDENTITY_OPENID_*` e os realms
    não tinham client para o MinIO. Cuidado de projeto: o `bookanything-monolith-backend-01` valida JWT com
@@ -1082,3 +1082,9 @@ só cobre `*.darueira-corpshared…` e `*.darueira-tnt-acme…`; os hosts `*.dar
   Chrome mostra "Privacy error" e o `http` é promovido a `https`. Reemitir exige a chave da `Darueira Enterprise Root CA` (inexistente
   no repo/cluster/`$HOME`), ou seja, uma CA nova (importar no browser/SO) e aposentar o `tls-secret.yaml`, que **versiona a chave privada**.
 - **Achado:** os namespaces dos tenants não têm NetworkPolicy (contra a regra do `AGY.md`).
+
+**Certificado dos tenants (2026-12-12, fase 1):** `scripts/issue_lab_pki.sh` criou a `Darueira Lab Root CA 2026-12` e um wildcard de 31 SANs
+(Secret `darueira-tenant-wildcard-tls`); o APISIX passou a servi-lo só para os SNIs dos tenants swfabrik (`ssls/2`), o corpshared segue com o
+certificado antigo. Validado com `curl --cacert`: `ssl_verify=0` nos 4 hosts de teste, e `20` sem a CA nova. **Pendente:** André confiar na CA
+nova (`docs/runbooks/lab-pki.md`), incluir `~/.config/darueira/pki/` no backup cifrado, e a fase 2 (migrar o corpshared e remover o `tls-secret.yaml`
+com a chave privada versionada).

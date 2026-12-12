@@ -1463,12 +1463,6 @@ def get_ssl_payload():
                 "*.darueira-corpshared.local",
                 "*.darueira-tnt-acme.127.0.0.1.nip.io",
                 "*.darueira-tnt-acme.local",
-                "*.darueira-tnt-swfabrik-europe.127.0.0.1.nip.io",
-                "*.darueira-tnt-swfabrik-europe.192.168.178.84.nip.io",
-                "*.darueira-tnt-swfabrik-europe.local",
-                "*.swfabrik-europe.127.0.0.1.nip.io",
-                "*.swfabrik-europe.192.168.178.84.nip.io",
-                "*.swfabrik-europe.local",
                 "*.127.0.0.1.nip.io",
                 "*.local",
                 "localhost"
@@ -1480,9 +1474,32 @@ def get_ssl_payload():
         print(f"Failed to fetch cert from kubectl: {e}")
         return SSL_PAYLOAD
 
+def get_tenant_ssl_payload():
+    """SSL object for the swfabrik tenant hosts: certificate issued by scripts/issue_lab_pki.sh (Darueira Lab Root CA).
+    The tenant SNIs used to be listed in ssls/1, whose certificate does not cover them (browser 'Privacy error')."""
+    import subprocess
+    import base64
+    try:
+        def field(k):
+            out = subprocess.check_output(['/usr/local/bin/kubectl', 'get', 'secret', '-n', 'drr-corpshared-plat',
+                                           'darueira-tenant-wildcard-tls', '-o', 'jsonpath={.data.' + k + '}']).decode()
+            return base64.b64decode(out).decode()
+        snis = []
+        for grp in ("darueira-tnt-swfabrik-europe", "darueira-tnt-swfabrik-latam", "swfabrik-europe", "swfabrik-latam"):
+            for suf in ("127.0.0.1.nip.io", "192.168.178.84.nip.io", "127.0.0.1.sslip.io", "local"):
+                snis.append(f"*.{grp}.{suf}")
+        return {"snis": snis, "cert": field("tls\\.crt"), "key": field("tls\\.key")}
+    except Exception as e:
+        print(f"Tenant certificate not available (run scripts/issue_lab_pki.sh): {e}")
+        return None
+
+
 def seed_all(base_url=ADMIN_URL):
     print("=== SEEDING APISIX SSL CERTIFICATE ===")
     put_resource(f"{base_url}/ssls/1", get_ssl_payload())
+    tenant_ssl = get_tenant_ssl_payload()
+    if tenant_ssl:
+        put_resource(f"{base_url}/ssls/2", tenant_ssl)
 
     print("\n=== SEEDING APISIX ROUTES ===")
     for route in ROUTES:

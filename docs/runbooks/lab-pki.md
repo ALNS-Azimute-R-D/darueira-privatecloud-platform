@@ -7,7 +7,7 @@ Origem: item 63. O certificado antigo (`Darueira Enterprise Root CA`, Secret `da
 - `scripts/issue_lab_pki.sh` (idempotente): cria a CA (RSA 4096, 10 anos) e um wildcard (RSA 2048, 825 dias, 31 SANs: corpshared, acme,
   swfabrik-europe/latam, `darueira-tnt-*` e curtos, nip.io/sslip.io/.local, IPs) e publica o Secret
   `drr-corpshared-plat/darueira-tenant-wildcard-tls` (`tls.crt`, `tls.key`, `ca.crt`). Reemite sozinho se faltar <60 dias ou se a lista de SANs mudar.
-- **Chaves ficam fora do git**: `~/.config/darueira/pki/` (700/600), com `root-ca.key`. **Entrar no backup cifrado** (sem ela não há como reemitir).
+- **Chaves ficam fora do git**: `~/.config/darueira/pki/` (700/600), com `root-ca.key`. **Já entra no backup cifrado** (`scripts/backup_offsite_qosmio.sh`, arquivo `pki.tar.gpg`; `ONLY=pki` gera só ele). Sem a chave não há como reemitir.
   Só o certificado público vai ao repo: `platform/pki/darueira-lab-root-ca-2026-12.crt` (cópia também em `~/.config/darueira/darueira-lab-root-ca-2026-12.pem`).
 - APISIX (`scripts/bootstrap_apisix_routes.py`, `make bootstrap-apisix`): `ssls/1` = certificado antigo só para corpshared/acme/`*.127.0.0.1.nip.io`;
   `ssls/2` = certificado novo para os SNIs dos tenants swfabrik (europe e latam).

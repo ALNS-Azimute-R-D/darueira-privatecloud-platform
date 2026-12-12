@@ -1049,3 +1049,17 @@ Tudo da sessão está commitado e com push (itens 44 a 52). Próximos passos, em
 - **Feito:** servidor 1.12.2 como StatefulSet `spire-server` com PV `pv-drr-spire-server` (SQLite + KeyManager `disk`), `k8s_psat` (cluster `darueira-lab`), notifier `k8sbundle` → ConfigMap `spire-bundle`. Novo namespace `drr-corpshared-secr-spire` (PSS privileged, único) com DaemonSets `spire-agent` 1.12.2 e `spiffe-csi-driver` 0.2.8 (+ registrar), `CSIDriver csi.spiffe.io`, CiliumNetworkPolicy e limites. Entradas agora filhas de um alias de nós (`spiffe://darueira.local/k8s-cluster-nodes`). O diretório do host foi criado por um Job privilegiado único (sem sudo).
 - **Validado:** `make validate-spire` 8/8; `make validate-spire-agent` (novo): um pod no namespace do latam recebe SVID X.509 e JWT pelo volume CSI e o JWT autentica no OpenBao com a role do tenant; após `delete pod spire-server-0` as 10 entradas e o hash do bundle permanecem e o login continua funcionando.
 - **Pendente:** (1) as chaves JWT rotacionam dentro de `ca_ttl` (720h): hoje só `make bootstrap-spire` atualiza o OpenBao; o certo é o OIDC discovery provider (`jwks_url`); (2) nenhum workload real consome o CSI ainda (o `selftest` é o único); (3) mTLS entre serviços com SVID (Envoy/OPA) e `spire-controller-manager` (ClusterSPIFFEID declarativo) ficam para a etapa seguinte; (4) servidor sem HA e SQLite no PV: incluir `spire-server` no backup de PVs.
+
+
+### 63. Federação dos tenants (MinIO via Keycloak do tenant, Clavex Central como IdP) e ordem de subida `[dono: Claude — status: em andamento (2026-12-12)]`
+Pedido do André em 12/12, antes de testar os workflows de GeoLocation pela UI:
+1. **MinIO dos tenants sem login por IdP.** Os `tenant-minio` não tinham nenhum `MINIO_IDENTITY_OPENID_*` e os realms
+   não tinham client para o MinIO. Cuidado de projeto: o `bookanything-monolith-backend-01` valida JWT com
+   `JwtDecoders.fromIssuerLocation(<URL interna do Keycloak>)`; **não** fixar `KC_HOSTNAME` no Keycloak do tenant (mudaria o
+   `iss` e quebraria o backend). O MinIO usa a URL externa (HTTP, porta 80) com `hostAliases` para o `apisix-gateway`.
+2. **IdPs dos Keycloaks dos tenants.** Só existia `darueira-central-keycloak`; falta o Clavex Central.
+3. **Ordem de subida.** Reinícios no boot por dependência não pronta: `spire-agent` (DNS do `spire-server`), `temporal-ui`
+   (Temporal em bootstrap), `jsreport`, `authentik-ldap-outpost`, `opensearch-dashboards`, apps dos tenants.
+**Achado paralelo (não corrigido):** o certificado wildcard do APISIX (`tls-secret.yaml`, com a chave privada versionada)
+só cobre `*.darueira-corpshared…` e `*.darueira-tnt-acme…`; os hosts `*.darueira-tnt-swfabrik-europe/latam…` dão
+"Privacy error" por HTTPS. Reemitir exige a chave da `Darueira Enterprise Root CA`, que não está no repo nem no `$HOME`.

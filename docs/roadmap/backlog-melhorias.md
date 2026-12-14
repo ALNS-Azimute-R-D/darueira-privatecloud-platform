@@ -1051,7 +1051,7 @@ Tudo da sessão está commitado e com push (itens 44 a 52). Próximos passos, em
 - **Pendente:** (1) as chaves JWT rotacionam dentro de `ca_ttl` (720h): hoje só `make bootstrap-spire` atualiza o OpenBao; o certo é o OIDC discovery provider (`jwks_url`); (2) nenhum workload real consome o CSI ainda (o `selftest` é o único); (3) mTLS entre serviços com SVID (Envoy/OPA) e `spire-controller-manager` (ClusterSPIFFEID declarativo) ficam para a etapa seguinte; (4) servidor sem HA e SQLite no PV: incluir `spire-server` no backup de PVs.
 
 
-### 63. Federação dos tenants (MinIO via Keycloak do tenant, Clavex Central como IdP) e ordem de subida `[dono: Claude — status: feito e validado; falta André confiar na CA nova no browser, e as guardas dos apps dos tenants]`
+### 63. Federação dos tenants (MinIO via Keycloak do tenant, Clavex Central como IdP) e ordem de subida `[dono: Claude — status: feito e validado (login MinIO testado por André em 13/12); faltam as guardas dos apps dos tenants e a fase 2 da PKI]`
 Pedido do André em 12/12, antes de testar os workflows de GeoLocation pela UI:
 1. **MinIO dos tenants sem login por IdP.** Os `tenant-minio` não tinham nenhum `MINIO_IDENTITY_OPENID_*` e os realms
    não tinham client para o MinIO. Cuidado de projeto: o `bookanything-monolith-backend-01` valida JWT com
@@ -1088,3 +1088,32 @@ só cobre `*.darueira-corpshared…` e `*.darueira-tnt-acme…`; os hosts `*.dar
 certificado antigo. Validado com `curl --cacert`: `ssl_verify=0` nos 4 hosts de teste, e `20` sem a CA nova. **Pendente:** André confiar na CA
 nova (`docs/runbooks/lab-pki.md`), incluir `~/.config/darueira/pki/` no backup cifrado, e a fase 2 (migrar o corpshared e remover o `tls-secret.yaml`
 com a chave privada versionada).
+
+**Validação no browser (2026-12-13):** André importou a CA nova e o login no MinIO do tenant falhava com `Missing parameter: code_challenge_method`.
+Causa: o client `tenant-minio` exigia PKCE (S256) e o MinIO RELEASE.2024-05 não envia PKCE. Corrigido em `bootstrap_tenant_federation.py`
+(`pkce.code.challenge.method` vazio), reaplicado nos dois tenants, commit `63ef1de`. André confirmou que o login funciona. Segue **não testado** no
+browser: Clavex Central → Keycloak do tenant. Chrome: o banco `~/.pki/nssdb` não existia e foi criado com `certutil -N --empty-password`
+(ajustar `docs/runbooks/lab-pki.md`).
+
+**Achados desta rodada:** a senha do `tenant-postgres` (`POSTGRES_PASSWORD`) está em texto puro no `01-tenant-postgres.yaml` versionado, e deveria
+estar em Secret/OpenBao; o Postgres dos tenants só tem Service ClusterIP (acesso de IDE via `kubectl port-forward svc/tenant-postgres 15432:5432`);
+a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temporal-frontend:7233`) funciona.
+
+### 64. GeoLocation Cleanup: apagar as cidades antes das províncias, FK `ON DELETE CASCADE` `[dono: Claude — status: feito e validado em 14/12]`
+
+- **Sintoma:** o Cleanup nível 1 nunca apagava nada. Os pedidos com `locationLevel: 2` (não suportado) terminam em `BLOCKED` e abortam o plano inteiro.
+  Sem o nível 2, o problema seguinte era a FK `tb_geo_location.parent_id` (`fk01_region_continent`) em `NO ACTION`: o `DELETE` da província falhava
+  por causa das 455 cidades filhas, depois de os assets e relatórios dela já terem sido removidos (estado parcial).
+- **Correção** (repo `bookanything-platform`, branch `feat/geolocation-cleanup-delete-cities`, commit `2724d02`, mergeada por André): o
+  `GeoLocationCleanupService` apaga as cidades de cada província (com assets e relatório corporativo próprios: as cidades têm ~1.820 assets contra 136
+  das províncias) antes da província; `plan()` conta as cidades (`childCityCount`); falha numa cidade para antes da província. FK mapeada com
+  `@OnDelete(CASCADE)` nos 5 `parent_id`; banco existente migrado com `docs/sql-tb-geo-location-fk-on-delete-cascade.sql` (o Hibernate `ddl-auto=update`
+  nunca altera FK existente). Sem changelog Liquibase: a dependência existe, mas o banco não tem `databasechangelog` e o Liquibase não roda.
+- **Testes:** 26 de Cleanup (16 do serviço, 10 do workflow), 4 novos. `GeoLocationControllerIntegrationTest` falha com e sem a mudança (beans de IA
+  `geminiAiSummaryProvider`, pré-existente).
+- **Pipeline:** `forgejo-ci-bookanything-backend-c5ccf` (commit `da5e1c5`) Succeeded em ~4 min, imagem `2026.1214.095848-jvm`, ArgoCD sincronizado.
+- **Validação real (14/12):** Cleanup ESP níveis 1 e 0 com `dryRun=false`: 70 GeoLocations (18 províncias + 52 cidades), 280 assets, 70 relatórios, país,
+  JSON e XML apagados, `remaining` 0/0; DEU, continentes e regiões intactos (1 país, 16 províncias, 403 cidades).
+- **Não validado / pendente:** o SQL da FK foi aplicado só no banco do swfabrik-europe (latam não); a `test-and-build` levou ~20 s e não confirmei
+  que rodou os testes; com o cascade, um `deleteById` de região/país por outro caminho agora apaga a hierarquia abaixo (antes falhava); a resolução de
+  bandeiras cai no fallback do Gemini (limite de 2 chamadas simultâneas) e a quantidade não foi medida.

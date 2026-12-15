@@ -39,6 +39,11 @@ Images from the open web may be copyrighted: only the *derived* vector/raster us
 - Real case checked: Traunstein (a city) has a GIF flag (P41, 360x216, public domain) and an SVG coat of arms (P94); traced by the sidecar it scores 0.988 and keeps the flag's 5:3 proportions (viewBox 900x540, no padding).
 - The sidecar is gated in the chart (`flagVectorizer.enabled: false`); the readiness probe is an `exec` because the kubelet probes the Pod IP and the sidecar listens on loopback only.
 
+### Update 2026-12-15 (after the first real import of Germany)
+- **Raster stage on by default** (`FLAGS_RASTER_ENABLED=true`, André's go-ahead): an SVG coat of arms (e.g. Bautzen) and any SVG candidate need no sidecar; raster candidates are skipped while the sidecar is down (circuit breaker, 60 s), so a Pod without the sidecar only pays the first failed call. The chart still sets the variable explicitly when `flagVectorizer.enabled`.
+- **429 handling.** The 420 lookups of Germany ran into the Wikimedia rate limit and a transient failure was stored as a permanent `FALLBACK`. Now: (1) the HTTP client slows a host down adaptively (a 429/503 doubles its pacing up to 8 s, successes decay it), honours `Retry-After` up to 30 s, backs off exponentially with jitter without it, up to 5 retries; (2) it tells "does not exist" (404, final, cached) from "could not ask" (429/5xx/timeout); (3) the flag service does not settle for the AI picture or the gradient while a free source could not be asked: the activity throws and Temporal retries (6 attempts, 10 s initial backoff); only the **last** attempt goes on to AI and the fallback. Gemini quota is not spent on a rate-limit accident.
+- **Hierarchy as search context.** Wikidata name hits are scored by every ancestor name and by the English label of the province and country (resolved by ISO code, cached): GADM says "Bayern", the description of the right item says "Bavaria". Wikipedia titles try "Name (province)"; SearXNG queries and the Gemini prompt carry the whole path.
+
 ## Consequences
 - Cities and districts get a real flag whenever one exists on Wikidata/Commons; the generated flag becomes the rare case and is measurable through `flagOrigin`.
 - A traced SVG is an approximation of the flag, not the official vector; the metadata says so.

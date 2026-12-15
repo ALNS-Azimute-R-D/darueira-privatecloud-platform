@@ -1149,3 +1149,9 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
     após poucas consultas). **Não provado**: os logs da ingestão foram rotacionados pelo kubelet. Falha transitória hoje vira `FALLBACK` definitivo. Opções: pacing por host
     (`wikidata.org`) e/ou deixar o activity falhar e tentar de novo em vez de gravar o gradiente; ou um "re-run" só dos `FALLBACK`. Pendente de decisão.
   - Outra falha vista: activity `RenderAndStoreReport` com `attempt=3` (um caso, não investigado).
+- **Tratamento do 429 + contexto hierárquico + raster ligado (15/12, branch `feat/geolocation-flag-429-and-hierarchy-context` do `bookanything-platform`, commit `36d3b7b`, local, sem push):** pedidos do André após a ingestão.
+  Cliente HTTP com throttling adaptativo por host, `Retry-After` até 30 s, backoff com jitter, 5 retentativas, e distinção `NotFound` vs `Transient`; o serviço de bandeira não cai mais
+  em IA/gradiente quando uma fonte gratuita não pôde ser consultada: a activity lança e o Temporal repete (6 tentativas, 10 s), só a última aceita IA/fallback. O Wikidata pontua os candidatos
+  por toda a hierarquia (nomes + label em inglês da província/país); títulos da Wikipédia e prompt do Gemini levam o caminho todo. `flags.raster.enabled` agora `true` por padrão
+  (SVG de brasão não precisa do sidecar; raster é pulado com o sidecar fora do ar). 272 testes verdes. A branch contém a `feat/geolocation-flag-name-variants` (`e4c8a3f`) como base.
+  **Não validado:** nova ingestão real; o efeito do throttling no tempo total da ingestão (mais lenta por desenho); a pontuação por label em inglês fora da Alemanha.

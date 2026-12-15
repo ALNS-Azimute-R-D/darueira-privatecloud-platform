@@ -70,6 +70,10 @@ data:
           name: .metadata.name,
           created: .metadata.creationTimestamp,
           app: (
+            # One repository can start several pipelines at once (backend, maps generator, sidecar, frontend), all with the
+            # same app-name. Counting them as one project made the 4th run of a push look "excess" and, on equal creation
+            # times, deleted the backend run (and its pods) while it was still running. The service label tells them apart.
+            .metadata.labels["darueira.io/service"] //
             (.spec.params[]? | select(.name=="app-name" or .name=="repo-name") | .value) //
             (if (.metadata.name | test("^forgejo-ci-")) then (.metadata.name | sub("^forgejo-ci-"; "") | sub("-[a-z0-9]+$"; ""))
              elif (.metadata.name | test("^pr-")) then (.metadata.name | sub("^pr-"; "") | sub("-[a-z0-9]+$"; ""))

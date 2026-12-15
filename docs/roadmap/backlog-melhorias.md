@@ -1224,3 +1224,8 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   - **Tamanho:** o Nexus é 21,3 G dos 22 G (camadas de imagem já vêm compactadas); sem o Nexus o backup de volumes é ~0,7 G (~1,5 G com o estado). OpenSearch (2,3 GiB) e Prometheus não entram (precisam de `--include-obs`).
   - **Achados:** (1) o Nexus ocupa 21,7 G em disco para ~11 GiB úteis (docker-hosted 10,46 + maven 0,49): ~10 G de blobs removidos nunca compactados; exige "Compact blob store" com o admin (credencial não está nos secrets do cluster) e reduziria o backup quase à metade. (2) `/var/snap` (106 G) e `/var/lib` (75 G) concentram ~180 G, provavelmente imagens do containerd; `microk8s ctr images prune` não existe, usar `microk8s crictl rmi --prune`. (3) `/var/log` tem 5,4 G (`sudo journalctl --vacuum-size=200M`).
   - **Pendente (André):** comandos `sudo` acima; cópia do backup para fora do laptop (`scripts/backup_offsite_qosmio.sh`) junto com `~/.config/darueira/backup-passphrase`; JetBrains/Chrome caches com os apps fechados.
+
+### 66. Mini Curso de Capacitação de Engenheiro de IAM (Missão Ninja, privada) `[dono: Claude + Antigravity — status: discussão aberta, aguardando a seção do Antigravity e aprovação de André]`
+- Discussão (privada, `*.local.md`, não versionada) em `docs/discussions/`, arquivo `iam-engineer-capacitacao-*.local.md`; contexto em `docs/roadmap/missao-ninja-*-roadmap-iam-engineer.local.md`.
+- Entregáveis previstos: cheat sheets em HTML e PDF, diagramas, laboratórios sobre os projetos (SCIM, JML "mini-IGA", certificação de acesso, Token Exchange) e AWS. Uma versão 0 do guia já existe como artifact privado.
+- Regras: ninguém muda o cluster antes de a discussão fechar; um agente por vez nas mutações; credenciais fora de repositório.

@@ -1138,3 +1138,14 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   (3) revisar o experimento de vetorização com imagens reais; (4) PR da branch no Forgejo.
 - **Não validado:** a imagem do sidecar não foi construída (só o código e as dependências foram testados); a busca por nome em uma importação real (a base está vazia; nomes GADM
   concatenados como "NeustadtanderWaldnaab" podem não casar); o adaptador SearXNG (sem instância); a taxa de bandeiras oficiais vs vetorizadas vs IA em volume.
+
+- **Primeira ingestão real (DEU, 15/12, backend `2026.1215.105528`, raster desligado):** 1 país + 16 províncias + 403 cidades, todas com bandeira:
+  país e províncias 100% `OFFICIAL_SVG`; cidades 257 `OFFICIAL_SVG` (64%), 57 `AI`, 87 `FALLBACK`. A origem ficou gravada no asset como previsto.
+  - **Causa de parte dos 87 fallbacks:** nome GADM com qualificador (`Ansbach(KreisfreieStadt)`, `Heilbronn(Stadtkreis)`, `Altenkirchen(Westerwald)`) e partículas coladas
+    (`NeustadtanderWaldnaab`). Corrigido na branch `feat/geolocation-flag-name-variants` do `bookanything-platform` (commit `e4c8a3f`, local, **sem push**): 6 testes novos, suíte 254 verdes; conferido ao vivo no Wikidata.
+  - **Bautzen** só tem brasão (P94, SVG): cairia em `COAT_OF_ARMS`, mas esse caminho está no estágio raster, que está desligado. Candidatos SVG não precisam do sidecar: ligar
+    `flags.raster.enabled` já ajudaria (decisão do André).
+  - **Hipótese para `Bielefeld`/`Bayreuth`/`Borken` (têm P41 no Wikidata e caíram em fallback):** HTTP 429 do Wikidata na rajada de ~420 localidades (o meu próprio script levou 429
+    após poucas consultas). **Não provado**: os logs da ingestão foram rotacionados pelo kubelet. Falha transitória hoje vira `FALLBACK` definitivo. Opções: pacing por host
+    (`wikidata.org`) e/ou deixar o activity falhar e tentar de novo em vez de gravar o gradiente; ou um "re-run" só dos `FALLBACK`. Pendente de decisão.
+  - Outra falha vista: activity `RenderAndStoreReport` com `attempt=3` (um caso, não investigado).

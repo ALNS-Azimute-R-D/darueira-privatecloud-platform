@@ -75,11 +75,11 @@ spec:
               name: postgresql
           resources:
             requests:
-              cpu: 50m
+              cpu: 250m
               memory: 128Mi
             limits:
-              cpu: 500m
-              memory: 512Mi
+              cpu: "2"
+              memory: 1Gi
           volumeMounts:
             - name: pg-storage
               mountPath: /var/lib/postgresql/data

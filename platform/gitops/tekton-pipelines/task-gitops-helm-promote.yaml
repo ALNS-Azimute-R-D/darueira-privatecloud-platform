@@ -99,6 +99,12 @@ spec:
               arm && /^[ \t]*tag:/ { sub(/tag:[ \t]*.*/, "tag: \"" tag "\""); arm=0 }
               { print }
             ' "$VALUES_FILE" > "${VALUES_FILE}.tmp" && mv "${VALUES_FILE}.tmp" "$VALUES_FILE"
+          elif grep -Eq "promote:[[:space:]]*[A-Za-z0-9._-]+[[:space:]]*$" "$VALUES_FILE"; then
+            # The chart says which images it promotes (markers) and this one is not among them, e.g. the
+            # microfrontends image in a chart that deploys only the backend, maps generator and sidecar.
+            # Any tag rewrite here would overwrite the tag of another image (it did: ADR-0027 rollout, 15/12).
+            echo "==> '$IMG_BASE' has no '# promote:' marker in $VALUES_FILE: nothing to promote, no tag is changed."
+            SKIP_PROMOTE=1
           elif grep -q "legalhubMgmt:" "$VALUES_FILE"; then
             awk -v tag="$TAG" '
               /legalhubMgmt:/ { in_sec=1 }
@@ -127,7 +133,9 @@ spec:
           else
             sed -i -E 's/^([[:space:]]*tag:)[[:space:]]*.*/\1 "'"$TAG"'"/' "$VALUES_FILE"
           fi
-          sed -i -E 's/^([[:space:]]*imageVersion:)[[:space:]]*.*/\1 "'"$TAG"'"/' "$VALUES_FILE"
+          if [ -z "${SKIP_PROMOTE:-}" ]; then
+            sed -i -E 's/^([[:space:]]*imageVersion:)[[:space:]]*.*/\1 "'"$TAG"'"/' "$VALUES_FILE"
+          fi
 
           git add "$VALUES_FILE"
           if git diff --staged --quiet; then

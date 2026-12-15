@@ -1,7 +1,7 @@
 # ADR 0027: GeoLocation flag resolution — one chain for every level, raster candidates and a vectorizer sidecar
 
 ## Status
-Proposed (2026-12-15; decisions of André recorded below; amends ADR-0014 for the flag step of the artifacts workflow)
+Accepted for implementation (2026-12-15; decisions of André recorded below; code on a branch, not merged or deployed; amends ADR-0014 for the flag step of the artifacts workflow)
 
 ## Context
 `GeoLocationFlagService` resolves the flag of a GeoLocation through a chain of providers (FlagCDN → Wikimedia/Wikidata → Gemini → local geometric SVG, see ADR-0014).
@@ -33,9 +33,15 @@ Reading the code on 2026-12-14 showed:
 The search is behind a port (`FlagImageSearchPort`) with these adapters: Commons, Wikipedia and a *web* adapter. The web adapter is **off until an engine is chosen**: a commercial API needs an account and a key (Brave, Google PSE, Bing), a self-hosted **SearXNG** in the cluster needs none but queries public engines from the lab IP. Decision pending with André.
 Images from the open web may be copyrighted: only the *derived* vector/raster used inside the tenant's PDF report is kept, `sourceUrl` and (when known) the license are stored, and Commons/Wikidata results always rank first.
 
+### Implementation notes (2026-12-15, branch `feat/geolocation-flag-chain-vectorizer` of `bookanything-platform`)
+- Name + context lookup: Wikidata `wbsearchentities` (up to 10 hits) and a batch `wbgetentities`; a hit is accepted only when its P17 country has the ISO3 (P298) of the GeoLocation's country. GADM names come concatenated ("NeustadtanderWaldnaab"): the name is also tried split at capitals and with the alternative names kept in the details (`varname`, `nlName`). **Not yet measured on a real import**: the base was emptied by the Cleanup test.
+- Commons *text search* (CirrusSearch) answered `cirrussearch-too-busy-error` during the tests, so it is **not** used: candidates come from Wikidata P41/P94 (+ the Commons `imageinfo` API for size and license), Wikipedia article images, and the optional web search.
+- Real case checked: Traunstein (a city) has a GIF flag (P41, 360x216, public domain) and an SVG coat of arms (P94); traced by the sidecar it scores 0.988 and keeps the flag's 5:3 proportions (viewBox 900x540, no padding).
+- The sidecar is gated in the chart (`flagVectorizer.enabled: false`); the readiness probe is an `exec` because the kubelet probes the Pod IP and the sidecar listens on loopback only.
+
 ## Consequences
 - Cities and districts get a real flag whenever one exists on Wikidata/Commons; the generated flag becomes the rare case and is measurable through `flagOrigin`.
 - A traced SVG is an approximation of the flag, not the official vector; the metadata says so.
 - More HTTP calls per GeoLocation (Wikidata search, Commons, optional web). Wikimedia asks for a descriptive `User-Agent`; calls stay behind `ResilientHttpFetcher` (timeouts, `Retry-After`) and results of the name+context lookup are cached like the ISO lookup is.
 - One more container in the backend Pod (~150–250 Mi, to be measured) and one more image to build.
-- Rolls back by `application.domain-settings.geolocation.flags.chain=legacy` (keeps the old providers) — to be implemented with the chain.
+- Rolls back by `application.domain-settings.geolocation.flags.raster.enabled=false` (the default until the sidecar is deployed): the chain is then the one from before this ADR, plus the name+context Wikidata lookup and the provenance metadata.

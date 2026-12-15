@@ -54,6 +54,20 @@ monolith:
     requests: {cpu: 100m, memory: 768Mi}
     limits: {cpu: 1500m, memory: 2Gi}
 
+# ADR-0027: sidecar that traces raster flags into SVG (VTracer + resvg) for the flag chain of the backend.
+# Off until the image is built; with `enabled: true` the tag is required (the Tekton promote task rewrites it in values-dev-green.yaml).
+flagVectorizer:
+  enabled: false
+  image:
+    repository: bookanything-flag-vectorizer
+    tag: ""
+    pullPolicy: Always
+  port: 8090
+  maxConcurrent: 2
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 1000m, memory: 512Mi}
+
 mapsGenerator:
   name: bookanything-maps-generator
   image:

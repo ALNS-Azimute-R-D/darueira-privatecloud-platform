@@ -61,6 +61,11 @@ spec:
             - {name: MINIO_SECRET_KEY, valueFrom: {secretKeyRef: {name: bookanything-credentials, key: minio_secret_key}}}
             - {name: TEMPORAL_SERVICE_ADDRESS, value: {{ .Values.temporal.address | quote }}}
             - {name: TEMPORAL_NAMESPACE, value: {{ .Values.temporal.namespace | quote }}}
+            {{- if .Values.flagVectorizer.enabled }}
+            # ADR-0027: the raster stage of the flag chain talks to the sidecar below over loopback.
+            - {name: FLAGS_RASTER_ENABLED, value: "true"}
+            - {name: FLAGS_VECTORIZER_URL, value: "http://127.0.0.1:{{ .Values.flagVectorizer.port }}"}
+            {{- end }}
           startupProbe:
             tcpSocket: {port: {{ $m.port }}}
             periodSeconds: 5
@@ -77,6 +82,28 @@ spec:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
           volumeMounts:
             - {name: secrets, mountPath: /secrets, readOnly: true}
+        {{- if .Values.flagVectorizer.enabled }}
+        # ADR-0027: traces raster flags into SVG. Loopback only (no Service), no egress needed, CPU-bound: own limits.
+        - name: flag-vectorizer
+          image: "{{ .Values.registry }}/{{ .Values.flagVectorizer.image.repository }}:{{ required "flagVectorizer.image.tag is required when flagVectorizer.enabled" .Values.flagVectorizer.image.tag }}"
+          imagePullPolicy: {{ .Values.flagVectorizer.image.pullPolicy }}
+          env:
+            - {name: VECTORIZER_HOST, value: "127.0.0.1"}
+            - {name: VECTORIZER_PORT, value: {{ .Values.flagVectorizer.port | quote }}}
+            - {name: VECTORIZER_MAX_CONCURRENT, value: {{ .Values.flagVectorizer.maxConcurrent | quote }}}
+          # exec, not httpGet: the kubelet probes the Pod IP and the sidecar listens on loopback only.
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:{{ .Values.flagVectorizer.port }}/healthz', timeout=2)"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.flagVectorizer.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+        {{- end }}
       volumes:
         - {name: secrets, emptyDir: {medium: Memory}}
         - {name: tmp, emptyDir: {}}

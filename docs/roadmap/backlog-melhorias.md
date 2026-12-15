@@ -1118,13 +1118,23 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   que rodou os testes; com o cascade, um `deleteById` de região/país por outro caminho agora apaga a hierarquia abaixo (antes falhava); a resolução de
   bandeiras cai no fallback do Gemini (limite de 2 chamadas simultâneas) e a quantidade não foi medida.
 
-### 65. Bandeiras de GeoLocation: cadeia única, candidatas raster e sidecar vetorizador (ADR-0027) `[dono: Claude — status: em andamento (código na branch, sem merge nem deploy)]`
+### 65. Bandeiras de GeoLocation: cadeia única, candidatas raster e sidecar vetorizador (ADR-0027) `[dono: Claude — status: código pronto e testado na branch; sem merge, sem deploy]`
 
 - **Pedido (André, 15/12):** mesma busca para qualquer tipo/nível; melhor SVG possível; sem SVG, 1 a 5 imagens de qualquer formato; vetorizar cada uma e
   ficar com a de melhor qualidade; só então IA e fallback. Decisões: sempre tentar vetorizar (experimento), brasão vale se não houver bandeira,
   busca aberta na web com o máximo de contexto, **sidecar** no pod do backend.
-- **Análise (14/12):** o Wikidata só resolve por ISO (país, província); cidade/distrito caem em Gemini (limite de 2 chamadas) ou no gradiente genérico,
-  e o asset não registra a origem. FlagCDN só atende COUNTRY.
-- **Spec:** `specs/adr/0027-geolocation-flag-resolution-chain-and-vectorizer-sidecar.md` (Proposed).
-- **Pendente de André:** (1) motor da busca web (chave de API comercial vs SearXNG no cluster); (2) go-ahead para a pipeline Tekton da imagem do sidecar e
-  para o container no chart `bookanything-platform-chart` (mudança no cluster); (3) revisar o experimento de vetorização quando houver imagens reais.
+- **Análise (14/12):** o Wikidata só resolvia por ISO (país, província); cidade/distrito caíam em Gemini (limite de 2 chamadas) ou no gradiente genérico,
+  e o asset não registrava a origem. FlagCDN só atende COUNTRY.
+- **Spec:** `specs/adr/0027-geolocation-flag-resolution-chain-and-vectorizer-sidecar.md`.
+- **Feito** (repo `bookanything-platform`, branch `feat/geolocation-flag-chain-vectorizer`, commits `4e8a9a5`, `c40d463` e o do Dockerfile; base: `feat/geolocation-cleanup-delete-cities`, já mergeada):
+  - Sidecar `1-backends/bookanything-flag-vectorizer` (Python, VTracer + resvg + SSIM): 11 testes; bandeira GIF real de Traunstein vetorizada com score 0,988.
+  - Backend: `FlagRasterStage`, busca no Wikidata por nome + contexto validada pelo país (P17 → P298), fontes de candidatas (Wikidata P41/P94 com tamanho
+    e licença do Commons, imagem do artigo na Wikipédia, SearXNG opcional), ordem oficial → raster → IA → fallback, proveniência no asset (`flagOrigin`,
+    `flagSourceUrl`, `flagLicense`, `vectorizerScore`, `candidatesTried`). 36 testes novos; suíte inteira 253 testes, só os 5 do `GeoLocationControllerIntegrationTest` (já falhavam antes).
+  - Chart (cópia em `apps/tenant-playground-repos/bookanything-platform-chart`): container `flag-vectorizer` atrás de `flagVectorizer.enabled` (desligado); `helm template`/`lint` ok.
+  - O estágio raster vem **desligado** (`flags.raster.enabled=false`): ligar exige o sidecar. Esse é também o rollback.
+- **Pendente de André:** (1) motor da busca web (chave de API comercial vs SearXNG no cluster); (2) go-ahead para uma pipeline Tekton da imagem do sidecar e para aplicar
+  o container no chart **do Forgejo** (`swfabrik-europe/bookanything-platform-chart`; a cópia do repo da plataforma está defasada: tag 2026.1108 contra a 2026.1214 promovida);
+  (3) revisar o experimento de vetorização com imagens reais; (4) PR da branch no Forgejo.
+- **Não validado:** a imagem do sidecar não foi construída (só o código e as dependências foram testados); a busca por nome em uma importação real (a base está vazia; nomes GADM
+  concatenados como "NeustadtanderWaldnaab" podem não casar); o adaptador SearXNG (sem instância); a taxa de bandeiras oficiais vs vetorizadas vs IA em volume.

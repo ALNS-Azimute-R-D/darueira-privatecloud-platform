@@ -57,7 +57,9 @@ apps/tenant-playground-repos/**/.idea/
 apps/tenant-playground-repos/**/*.iml
 
 
-*.local.md
+# Private/local notes, discussions, and interview preparation artifacts
+*.local.*
+docs/interviews/
 # Private interview/career material: never commit (any extension, e.g. .local.html/.local.pdf)
 *.local.*
 docs/interviews/

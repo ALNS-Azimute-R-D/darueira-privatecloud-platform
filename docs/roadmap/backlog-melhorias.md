@@ -1118,7 +1118,7 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   que rodou os testes; com o cascade, um `deleteById` de região/país por outro caminho agora apaga a hierarquia abaixo (antes falhava); a resolução de
   bandeiras cai no fallback do Gemini (limite de 2 chamadas simultâneas) e a quantidade não foi medida.
 
-### 65. Bandeiras de GeoLocation: cadeia única, candidatas raster e sidecar vetorizador (ADR-0027) `[dono: Claude — status: código pronto e testado na branch; sem merge, sem deploy]`
+### 65. Bandeiras de GeoLocation: cadeia única, candidatas raster e sidecar vetorizador (ADR-0027) `[dono: Claude — status: no ar (backend, maps e sidecar); validação em ingestão grande pendente]`
 
 - **Pedido (André, 15/12):** mesma busca para qualquer tipo/nível; melhor SVG possível; sem SVG, 1 a 5 imagens de qualquer formato; vetorizar cada uma e
   ficar com a de melhor qualidade; só então IA e fallback. Decisões: sempre tentar vetorizar (experimento), brasão vale se não houver bandeira,
@@ -1192,3 +1192,17 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   Alemanha; Erfurt tem 10); o código só olhava o primeiro e rejeitava a cidade certa, ficando com o distrito eleitoral de mesmo nome. Corrigido na branch `fix/geolocation-wikidata-any-p17-country`
   (commit local, sem push; teste reproduz o erro sem a correção). `Fulda` caiu em fallback por ter só PNG e o sidecar não existir ainda (é o caso que o sidecar resolve).
 - **Achado de segurança (não corrigido):** `task-gitops-helm-promote.yaml` embute usuário e senha do Forgejo em texto no script (`AUTH_USER`/`AUTH_PASS`). Mover para um Secret.
+- **Quarta ingestão da Alemanha (15/12 tarde) e o que ela revelou:** o nível 0 (país) falhou com *read timeout* no download do GADM e o NiFi devolveu o erro dentro de um registro de conclusão
+  normal; o backend tratou como sucesso (`Created=0`) e o workflow terminou `COMPLETED`, deixando a Alemanha (id 1939) sem geometria, bandeira, mapa e report. Também: 419/420 localidades com
+  report, e quedas `Target closed` do Chrome do JSReport sob carga paralela (absorvidas pelos retries do Temporal). 2 bandeiras sem `viewBox` por `width="2e3"` (notação científica).
+- **Correções no backend (PR #5, `ebd5df0`, 15/12):** `NiFiLevelOutcome` + `IngestionRetry.MAX_ATTEMPTS = 3`: nível com `errorMessage` do NiFi é repetido pelo Temporal e, na última tentativa, o
+  workflow termina `COMPLETED_WITH_ERRORS` (resultado, evento Kafka e progresso); `SvgSanitizer.ensureViewBox` aceita notação científica. 295 testes, 0 falhas; dois dos testes novos falham sem a
+  correção. Não cobre: o GADM lento em si; o nível 1/2 continua sendo importado se o 0 falhar.
+- **Incidente do backend ausente — causa achada e corrigida (15/12):** o `tekton-pipeline-janitor` (a cada minuto) agrupava os runs por `app-name` e mantinha 3 por grupo. Desde o 4º `PipelineRun`
+  (sidecar) todo push cria 4 runs com o mesmo `app-name` no mesmo segundo, e o empate de `creationTimestamp` fazia ele apagar o do **backend**, mesmo em execução (`--wait=false`). Regressão minha ao
+  introduzir o 4º run. Correção: agrupar por `darueira.io/service` (commit `6e2c483`; testada com `jq` em 3 cenários; ConfigMap aplicado no cluster em 15/12). Durante o build manual os jobs do
+  janitor rodaram e o run sobreviveu.
+- **Estado no ar (15/12 15:36):** backend `2026.1215.153259-jvm` (PR #5), maps `2026.1215.152559`, sidecar `2026.1215.152600`; Pod `2/2`, 0 reinícios, ArgoCD `Synced/Healthy`. Run manual
+  `forgejo-ci-bookanything-backend-jfxmk`; a promoção mexeu só na tag do backend (task corrigida).
+- **Não validado:** o próximo push real criar os 4 runs sem que algum suma (prova definitiva do janitor); a classe `NiFiLevelOutcome` dentro do jar em execução (não consegui listar o jar; a imagem
+  vem do `ebd5df0`) e o comportamento de retry numa falha real do GADM; a Alemanha (país) segue sem artefatos até o nível 0 ser reexecutado.

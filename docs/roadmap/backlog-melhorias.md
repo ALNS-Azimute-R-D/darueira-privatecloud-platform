@@ -1206,3 +1206,15 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   `forgejo-ci-bookanything-backend-jfxmk`; a promoção mexeu só na tag do backend (task corrigida).
 - **Não validado:** o próximo push real criar os 4 runs sem que algum suma (prova definitiva do janitor); a classe `NiFiLevelOutcome` dentro do jar em execução (não consegui listar o jar; a imagem
   vem do `ebd5df0`) e o comportamento de retry numa falha real do GADM; a Alemanha (país) segue sem artefatos até o nível 0 ser reexecutado.
+- **Ajustes de capacidade antes do Brasil (15/12, aplicados e commitados):** `tenant-postgres` (europe e latam) de 0,5 CPU/512 Mi para **limite 2 CPU e 1 Gi, request 250m**; mesmo valor no template `base/tnt-tenant-base`;
+  `central-postgres` já tinha 2 CPU/2 Gi. `fluent-bit` de 128 Mi para 256 Mi (OOMKilled às 14:04). Diagnóstico antes da carga: nó sem pressão, limites supercomprometidos (memória 87%, CPU 256%), CPU a 84-87 °C.
+  Depois dos restarts do Postgres o backend ficou com conexões do pool mortas e o disparo não chegava ao Temporal; o cluster foi reiniciado por André (Cilium IPAM 89/254, 88 Pods prontos, nada quebrou).
+- **5ª ingestão, DEU 0/1/2 + BRA 0/1 (15/12 16:04-16:19, workflow `geo-import-ae93be3a-…`, backend `2026.1215.153259-jvm`):** `COMPLETED`, sem `errorMessage` em nenhum nível, 448 localidades (DEU 1+16+403,
+  BRA 1+27), 448 workflows de artefatos concluídos, 448 PDFs (nome com a localidade) e 1344 imagens `AVAILABLE`; ~15 min com 4 atividades em paralelo. A Alemanha (país) agora tem geometria.
+  Saúde: 0 `ERROR` no backend, 0 OOM, 0 reinícios; Postgres 123 Mi, MinIO 534 Mi, CPU 84-87 °C.
+  **Origem das bandeiras das 403 cidades alemãs** (2ª ingestão → agora): `OFFICIAL_SVG` 313 → 324, `COAT_OF_ARMS` 46 → 48, `TRACED` 0 → 5, `AI` 26 → 19, `FALLBACK` 18 → 7. Países e províncias (2 + 43) 100% oficiais.
+- **Pendências desta ingestão:** (a) o resumo de artefatos mostra `total 0` para DEU nível 2 apesar de as 403 cidades terem artefatos (contagem de `awaitArtifactWorkflows`; não investigado); (b) 14 quedas `Target closed` do Chrome
+  do JSReport, absorvidas pelos retries do Temporal (0 falhas), causa de fundo aberta; (c) o retry/`COMPLETED_WITH_ERRORS` do NiFi não foi exercitado porque o GADM respondeu bem; (d) o log do backend não mostrou 429/503 desta vez
+  (não sei se foi sorte ou se deixou de registrar); (e) bandeiras dos estados brasileiros não analisadas além da origem oficial.
+- **Próximo passo, só com ordem de André:** BRA nível 2 (~5,5 mil municípios, arquivo GADM de 23 MB, ~13x a Alemanha). Riscos: cota/custo do Gemini (decidir se desliga a IA no lote), calor sustentado, JSReport/Chrome e MinIO sob volume.
+  Rodar sem outras cargas pesadas (builds Maven).

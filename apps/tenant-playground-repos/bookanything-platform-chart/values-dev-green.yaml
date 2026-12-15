@@ -10,3 +10,10 @@ mapsGenerator:
   image:
     # promote: bookanything-maps-generator
     tag: "2026.1108.233135"
+
+# ADR-0027: set `enabled: true` only after the pipeline has promoted a tag below (the template requires it).
+flagVectorizer:
+  enabled: false
+  image:
+    # promote: bookanything-flag-vectorizer
+    tag: ""

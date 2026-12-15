@@ -1155,3 +1155,9 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   por toda a hierarquia (nomes + label em inglês da província/país); títulos da Wikipédia e prompt do Gemini levam o caminho todo. `flags.raster.enabled` agora `true` por padrão
   (SVG de brasão não precisa do sidecar; raster é pulado com o sidecar fora do ar). 272 testes verdes. A branch contém a `feat/geolocation-flag-name-variants` (`e4c8a3f`) como base.
   **Não validado:** nova ingestão real; o efeito do throttling no tempo total da ingestão (mais lenta por desenho); a pontuação por label em inglês fora da Alemanha.
+- **Sidecar preparado para subir (15/12, nada aplicado no cluster):** 4º `PipelineRun` no `bookanything-pipeline-template` (`triggers-forgejo-integration.yaml`),
+  marcador `# promote: bookanything-flag-vectorizer` no `values-dev-green.yaml` da cópia local do chart, patch do chart (`docs/runbooks/flag-vectorizer-chart.patch`) e o
+  roteiro em `docs/runbooks/flag-vectorizer-sidecar-rollout.md`. Servidor do sidecar testado localmente com a bandeira real de Traunstein (200, score 0,988). **Ordem crítica:** o
+  marcador tem de estar no chart do Forgejo antes do primeiro pipeline do sidecar, senão a task de promoção reescreve todas as `tag:` do values. Pendente: André aplica o chart
+  no Forgejo; go-ahead para `kubectl apply` do TriggerTemplate.
+- **Achado de segurança (não corrigido):** `task-gitops-helm-promote.yaml` embute usuário e senha do Forgejo em texto no script (`AUTH_USER`/`AUTH_PASS`). Mover para um Secret.

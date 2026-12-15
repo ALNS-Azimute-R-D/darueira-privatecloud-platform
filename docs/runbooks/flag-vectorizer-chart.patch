@@ -1,0 +1,70 @@
+diff --git a/templates/monolith.yaml b/templates/monolith.yaml
+index 8610ec4..f25b0a4 100644
+--- a/templates/monolith.yaml
++++ b/templates/monolith.yaml
+@@ -61,6 +61,11 @@ spec:
+             - {name: MINIO_SECRET_KEY, valueFrom: {secretKeyRef: {name: bookanything-credentials, key: minio_secret_key}}}
+             - {name: TEMPORAL_SERVICE_ADDRESS, value: {{ .Values.temporal.address | quote }}}
+             - {name: TEMPORAL_NAMESPACE, value: {{ .Values.temporal.namespace | quote }}}
++            {{- if .Values.flagVectorizer.enabled }}
++            # ADR-0027: the raster stage of the flag chain talks to the sidecar below over loopback.
++            - {name: FLAGS_RASTER_ENABLED, value: "true"}
++            - {name: FLAGS_VECTORIZER_URL, value: "http://127.0.0.1:{{ .Values.flagVectorizer.port }}"}
++            {{- end }}
+           startupProbe:
+             tcpSocket: {port: {{ $m.port }}}
+             periodSeconds: 5
+@@ -77,6 +82,28 @@ spec:
+             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+           volumeMounts:
+             - {name: secrets, mountPath: /secrets, readOnly: true}
++        {{- if .Values.flagVectorizer.enabled }}
++        # ADR-0027: traces raster flags into SVG. Loopback only (no Service), no egress needed, CPU-bound: own limits.
++        - name: flag-vectorizer
++          image: "{{ .Values.registry }}/{{ .Values.flagVectorizer.image.repository }}:{{ required "flagVectorizer.image.tag is required when flagVectorizer.enabled" .Values.flagVectorizer.image.tag }}"
++          imagePullPolicy: {{ .Values.flagVectorizer.image.pullPolicy }}
++          env:
++            - {name: VECTORIZER_HOST, value: "127.0.0.1"}
++            - {name: VECTORIZER_PORT, value: {{ .Values.flagVectorizer.port | quote }}}
++            - {name: VECTORIZER_MAX_CONCURRENT, value: {{ .Values.flagVectorizer.maxConcurrent | quote }}}
++          # exec, not httpGet: the kubelet probes the Pod IP and the sidecar listens on loopback only.
++          readinessProbe:
++            exec:
++              command: ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:{{ .Values.flagVectorizer.port }}/healthz', timeout=2)"]
++            periodSeconds: 10
++            timeoutSeconds: 5
++          resources:
++            {{- toYaml .Values.flagVectorizer.resources | nindent 12 }}
++          securityContext:
++            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
++          volumeMounts:
++            - {name: tmp, mountPath: /tmp}
++        {{- end }}
+       volumes:
+         - {name: secrets, emptyDir: {medium: Memory}}
+         - {name: tmp, emptyDir: {}}
+diff --git a/values.yaml b/values.yaml
+index 2a5749a..a505d8b 100644
+--- a/values.yaml
++++ b/values.yaml
+@@ -54,6 +54,20 @@ monolith:
+     requests: {cpu: 100m, memory: 768Mi}
+     limits: {cpu: 1500m, memory: 2Gi}
+ 
++# ADR-0027: sidecar that traces raster flags into SVG (VTracer + resvg) for the flag chain of the backend.
++# Off until the image is built; with `enabled: true` the tag is required (the Tekton promote task rewrites it in values-dev-green.yaml).
++flagVectorizer:
++  enabled: false
++  image:
++    repository: bookanything-flag-vectorizer
++    tag: ""
++    pullPolicy: Always
++  port: 8090
++  maxConcurrent: 2
++  resources:
++    requests: {cpu: 100m, memory: 256Mi}
++    limits: {cpu: 1000m, memory: 512Mi}
++
+ mapsGenerator:
+   name: bookanything-maps-generator
+   image:

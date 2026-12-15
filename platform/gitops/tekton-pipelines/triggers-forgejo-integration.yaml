@@ -242,6 +242,53 @@ spec:
             persistentVolumeClaim:
               claimName: tekton-workspace
             subPath: $(uid)-maps
+    # ADR-0027: sidecar of the backend Pod (loopback only) that traces raster flags into SVG. Its tag is promoted into the chart
+    # under the `# promote: bookanything-flag-vectorizer` marker, which MUST exist in values-dev-green.yaml before the first run
+    # (see docs/runbooks/flag-vectorizer-sidecar-rollout.md): without it the promote task falls back to rewriting every `tag:`.
+    - apiVersion: tekton.dev/v1beta1
+      kind: PipelineRun
+      metadata:
+        generateName: "forgejo-ci-bookanything-flag-vectorizer-"
+        namespace: drr-corpshared-mgmt
+        labels:
+          darueira.io/tier: enterprise-shared
+          darueira.io/triggered-by: forgejo-webhook
+          darueira.io/tenant: $(tt.params.owner-name)
+          darueira.io/service: bookanything-flag-vectorizer
+      spec:
+        pipelineRef:
+          name: standard-ci-cd-pipeline
+        podTemplate:
+          nodeSelector:
+            kubernetes.io/hostname: nbalns-mifcom-lnx-01
+        params:
+          - name: git-url
+            value: $(tt.params.git-url)
+          - name: git-revision
+            value: $(tt.params.git-revision)
+          - name: runtime
+            value: "python"
+          - name: source-subpath
+            value: "1-backends/bookanything-flag-vectorizer"
+          - name: image-name
+            value: "nexus-oss.drr-corpshared-plat.svc.cluster.local:8082/$(tt.params.owner-name)/bookanything-flag-vectorizer"
+          - name: image-tag
+            value: "auto"
+          - name: dockerfile-path
+            value: "Dockerfile"
+          - name: tenant-name
+            value: $(tt.params.owner-name)
+          - name: app-name
+            value: $(tt.params.repository-name)
+          - name: target-env
+            value: "dev-green"
+          - name: argocd-app-name
+            value: "$(tt.params.owner-name)-$(tt.params.repository-name)"
+        workspaces:
+          - name: pipeline-workspace
+            persistentVolumeClaim:
+              claimName: tekton-workspace
+            subPath: $(uid)-vec
     - apiVersion: tekton.dev/v1beta1
       kind: PipelineRun
       metadata:

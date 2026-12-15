@@ -1131,7 +1131,7 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   - Backend: `FlagRasterStage`, busca no Wikidata por nome + contexto validada pelo país (P17 → P298), fontes de candidatas (Wikidata P41/P94 com tamanho
     e licença do Commons, imagem do artigo na Wikipédia, SearXNG opcional), ordem oficial → raster → IA → fallback, proveniência no asset (`flagOrigin`,
     `flagSourceUrl`, `flagLicense`, `vectorizerScore`, `candidatesTried`). 36 testes novos; suíte inteira 253 testes, só os 5 do `GeoLocationControllerIntegrationTest` (já falhavam antes).
-  - Chart (cópia em `apps/tenant-playground-repos/bookanything-platform-chart`): container `flag-vectorizer` atrás de `flagVectorizer.enabled` (desligado); `helm template`/`lint` ok.
+  - Chart (na cópia local, hoje removida; o real é o do Forgejo): container `flag-vectorizer` atrás de `flagVectorizer.enabled` (desligado); `helm template`/`lint` ok.
   - O estágio raster vem **desligado** (`flags.raster.enabled=false`): ligar exige o sidecar. Esse é também o rollback.
 - **Pendente de André:** (1) motor da busca web (chave de API comercial vs SearXNG no cluster); (2) go-ahead para uma pipeline Tekton da imagem do sidecar e para aplicar
   o container no chart **do Forgejo** (`swfabrik-europe/bookanything-platform-chart`; a cópia do repo da plataforma está defasada: tag 2026.1108 contra a 2026.1214 promovida);
@@ -1161,8 +1161,8 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   200, score 0,997. Roteiro e lições em `docs/runbooks/flag-vectorizer-sidecar-rollout.md`. **Ordem crítica (aprendida e respeitada):** o marcador `promote:` tinha de estar no chart antes do primeiro pipeline.
   **Não validado:** o caminho backend → sidecar com bandeiras reais (`flagOrigin=TRACED`; Fulda é o caso de teste: só PNG), a qualidade visual das traçadas e o comportamento sob a fila de ~420 localidades.
   Próximo passo: limpar a Alemanha e ingerir de novo; revisar visualmente algumas bandeiras `TRACED`/`COAT_OF_ARMS`; decidir o limite de nota mínima (hoje 0,80).
-  **Estrutura:** `apps/tenant-playground-repos/bookanything-platform-chart` NÃO é um clone (sem `.git`, é só uma cópia antiga dentro do repo da plataforma); o chart real é o clone `GitHub/scout23DF/bookanything-platform-chart`,
-  com link em `workspace/platf-bizz-apps/swfabrik-europe/bookanything-platform-chart`. A pasta antiga pode ser removida do repo da plataforma (pendente de decisão do André).
+  **Estrutura:** `apps/tenant-playground-repos/bookanything-platform-chart` não era um clone (sem `.git`, só uma cópia antiga dentro do repo da plataforma) e foi **removida** do repo; o chart real é o clone
+  `GitHub/scout23DF/bookanything-platform-chart`, com link em `workspace/platf-bizz-apps/swfabrik-europe/bookanything-platform-chart`.
 - **Segunda ingestão da Alemanha (15/12 11:53, backend `2026.1215.114600`, raster ligado, sem sidecar):** 420 localidades. Cidades (403): 313 `OFFICIAL_SVG` (78%), 46 `COAT_OF_ARMS` (11%),
   26 `AI` (6%), 18 `FALLBACK` (4%); antes (257 / 0 / 57 / 87). País e províncias 100% oficiais. 9 respostas 429/503 (Wikidata, Wikipédia, Commons), todas absorvidas por espera + retry, 0 falhas
   transitórias definitivas. **Causa de FALLBACK/AI que sobrou:** Wikidata lista em P17 todos os estados históricos primeiro (Bayreuth: Reino da Baviera, Sacro Império, Império Alemão e só então a

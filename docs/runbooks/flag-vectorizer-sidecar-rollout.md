@@ -29,7 +29,7 @@ O que o sidecar faz: recebe uma imagem raster da bandeira, traça em SVG (VTrace
 > `values-dev-green.yaml` do chart, a task de promoção cai no ramo genérico e reescreve **todas** as linhas `tag:` do arquivo
 > (backend e maps-generator ficam com a tag do sidecar). Por isso o chart vem primeiro.
 
-1. **Chart do Forgejo** (`swfabrik-europe/bookanything-platform-chart`, repo separado; clone em `GitHub/scout23DF/bookanything-platform-chart`, com link em `workspace/platf-bizz-apps/swfabrik-europe/`. A pasta `apps/tenant-playground-repos/bookanything-platform-chart` **não é um clone**: é só uma cópia antiga dentro do repo da plataforma) — **feito**, commit `25a469b`:
+1. **Chart do Forgejo** (`swfabrik-europe/bookanything-platform-chart`, repo separado; clone em `GitHub/scout23DF/bookanything-platform-chart`, com link em `workspace/platf-bizz-apps/swfabrik-europe/`. A cópia antiga que existia em `apps/tenant-playground-repos/bookanything-platform-chart` (sem `.git`, defasada) foi removida do repo da plataforma) — **feito**, commit `25a469b`:
    - `git apply docs/runbooks/flag-vectorizer-chart.patch` na raiz do chart (container `flag-vectorizer` atrás de `flagVectorizer.enabled`, default `false`; `templates/monolith.yaml` e `values.yaml`).
    - No fim do `values-dev-green.yaml`, **colar** (sem mexer nas tags existentes):
      ```yaml

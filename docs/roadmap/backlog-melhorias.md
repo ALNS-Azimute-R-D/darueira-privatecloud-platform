@@ -1160,4 +1160,9 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   roteiro em `docs/runbooks/flag-vectorizer-sidecar-rollout.md`. Servidor do sidecar testado localmente com a bandeira real de Traunstein (200, score 0,988). **Ordem crítica:** o
   marcador tem de estar no chart do Forgejo antes do primeiro pipeline do sidecar, senão a task de promoção reescreve todas as `tag:` do values. Pendente: André aplica o chart
   no Forgejo; go-ahead para `kubectl apply` do TriggerTemplate.
+- **Segunda ingestão da Alemanha (15/12 11:53, backend `2026.1215.114600`, raster ligado, sem sidecar):** 420 localidades. Cidades (403): 313 `OFFICIAL_SVG` (78%), 46 `COAT_OF_ARMS` (11%),
+  26 `AI` (6%), 18 `FALLBACK` (4%); antes (257 / 0 / 57 / 87). País e províncias 100% oficiais. 9 respostas 429/503 (Wikidata, Wikipédia, Commons), todas absorvidas por espera + retry, 0 falhas
+  transitórias definitivas. **Causa de FALLBACK/AI que sobrou:** Wikidata lista em P17 todos os estados históricos primeiro (Bayreuth: Reino da Baviera, Sacro Império, Império Alemão e só então a
+  Alemanha; Erfurt tem 10); o código só olhava o primeiro e rejeitava a cidade certa, ficando com o distrito eleitoral de mesmo nome. Corrigido na branch `fix/geolocation-wikidata-any-p17-country`
+  (commit local, sem push; teste reproduz o erro sem a correção). `Fulda` caiu em fallback por ter só PNG e o sidecar não existir ainda (é o caso que o sidecar resolve).
 - **Achado de segurança (não corrigido):** `task-gitops-helm-promote.yaml` embute usuário e senha do Forgejo em texto no script (`AUTH_USER`/`AUTH_PASS`). Mover para um Secret.

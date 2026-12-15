@@ -1117,3 +1117,14 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
 - **Não validado / pendente:** o SQL da FK foi aplicado só no banco do swfabrik-europe (latam não); a `test-and-build` levou ~20 s e não confirmei
   que rodou os testes; com o cascade, um `deleteById` de região/país por outro caminho agora apaga a hierarquia abaixo (antes falhava); a resolução de
   bandeiras cai no fallback do Gemini (limite de 2 chamadas simultâneas) e a quantidade não foi medida.
+
+### 65. Bandeiras de GeoLocation: cadeia única, candidatas raster e sidecar vetorizador (ADR-0027) `[dono: Claude — status: em andamento (código na branch, sem merge nem deploy)]`
+
+- **Pedido (André, 15/12):** mesma busca para qualquer tipo/nível; melhor SVG possível; sem SVG, 1 a 5 imagens de qualquer formato; vetorizar cada uma e
+  ficar com a de melhor qualidade; só então IA e fallback. Decisões: sempre tentar vetorizar (experimento), brasão vale se não houver bandeira,
+  busca aberta na web com o máximo de contexto, **sidecar** no pod do backend.
+- **Análise (14/12):** o Wikidata só resolve por ISO (país, província); cidade/distrito caem em Gemini (limite de 2 chamadas) ou no gradiente genérico,
+  e o asset não registra a origem. FlagCDN só atende COUNTRY.
+- **Spec:** `specs/adr/0027-geolocation-flag-resolution-chain-and-vectorizer-sidecar.md` (Proposed).
+- **Pendente de André:** (1) motor da busca web (chave de API comercial vs SearXNG no cluster); (2) go-ahead para a pipeline Tekton da imagem do sidecar e
+  para o container no chart `bookanything-platform-chart` (mudança no cluster); (3) revisar o experimento de vetorização quando houver imagens reais.

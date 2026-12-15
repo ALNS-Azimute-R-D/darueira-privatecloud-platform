@@ -29,3 +29,4 @@ This directory contains Architecture Decision Records (ADRs) following the MADR 
 - [ADR-0024: Device Simulator with Fault Injection for a Resilient Orchestration Demo](0024-cell-simulator-with-fault-injection-for-resilient-orchestration-demo.md)
 - [ADR-0025: Focused Usage Profiles for the Local Cluster](0025-focused-usage-profiles-for-the-local-cluster.md)
 - [ADR-0026: Real SPIRE — Persistent Server, Node Agent and SPIFFE CSI Driver](0026-real-spire-persistent-server-node-agent-and-csi-driver.md)
+- [ADR-0027: GeoLocation flag resolution — one chain for every level, raster candidates and a vectorizer sidecar](0027-geolocation-flag-resolution-chain-and-vectorizer-sidecar.md)

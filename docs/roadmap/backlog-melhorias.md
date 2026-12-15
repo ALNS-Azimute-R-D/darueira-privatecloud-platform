@@ -1155,11 +1155,14 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
   por toda a hierarquia (nomes + label em inglês da província/país); títulos da Wikipédia e prompt do Gemini levam o caminho todo. `flags.raster.enabled` agora `true` por padrão
   (SVG de brasão não precisa do sidecar; raster é pulado com o sidecar fora do ar). 272 testes verdes. A branch contém a `feat/geolocation-flag-name-variants` (`e4c8a3f`) como base.
   **Não validado:** nova ingestão real; o efeito do throttling no tempo total da ingestão (mais lenta por desenho); a pontuação por label em inglês fora da Alemanha.
-- **Sidecar preparado para subir (15/12, nada aplicado no cluster):** 4º `PipelineRun` no `bookanything-pipeline-template` (`triggers-forgejo-integration.yaml`),
-  marcador `# promote: bookanything-flag-vectorizer` no `values-dev-green.yaml` da cópia local do chart, patch do chart (`docs/runbooks/flag-vectorizer-chart.patch`) e o
-  roteiro em `docs/runbooks/flag-vectorizer-sidecar-rollout.md`. Servidor do sidecar testado localmente com a bandeira real de Traunstein (200, score 0,988). **Ordem crítica:** o
-  marcador tem de estar no chart do Forgejo antes do primeiro pipeline do sidecar, senão a task de promoção reescreve todas as `tag:` do values. Pendente: André aplica o chart
-  no Forgejo; go-ahead para `kubectl apply` do TriggerTemplate.
+- **Sidecar NO AR (15/12 12:56):** 4º `PipelineRun` no `bookanything-pipeline-template` aplicado (`kubectl apply`, só esse recurso mudava); imagem construída por `PipelineRun` manual
+  (`forgejo-ci-bookanything-flag-vectorizer-pwndn`, ~1 min, 6 passos ok) e publicada no Nexus (`bookanything-flag-vectorizer:2026.1215.124926`, 9 camadas, ~82 MB); tag promovida só no bloco do sidecar
+  (`0fe333c`); chart do Forgejo com o container atrás de `flagVectorizer.enabled` (`25a469b`) e ligado (`c84f1b5`). Pod do backend `2/2`, ArgoCD `Synced`/`Healthy`, chamada real ao sidecar de dentro do Pod:
+  200, score 0,997. Roteiro e lições em `docs/runbooks/flag-vectorizer-sidecar-rollout.md`. **Ordem crítica (aprendida e respeitada):** o marcador `promote:` tinha de estar no chart antes do primeiro pipeline.
+  **Não validado:** o caminho backend → sidecar com bandeiras reais (`flagOrigin=TRACED`; Fulda é o caso de teste: só PNG), a qualidade visual das traçadas e o comportamento sob a fila de ~420 localidades.
+  Próximo passo: limpar a Alemanha e ingerir de novo; revisar visualmente algumas bandeiras `TRACED`/`COAT_OF_ARMS`; decidir o limite de nota mínima (hoje 0,80).
+  **Estrutura:** `apps/tenant-playground-repos/bookanything-platform-chart` NÃO é um clone (sem `.git`, é só uma cópia antiga dentro do repo da plataforma); o chart real é o clone `GitHub/scout23DF/bookanything-platform-chart`,
+  com link em `workspace/platf-bizz-apps/swfabrik-europe/bookanything-platform-chart`. A pasta antiga pode ser removida do repo da plataforma (pendente de decisão do André).
 - **Segunda ingestão da Alemanha (15/12 11:53, backend `2026.1215.114600`, raster ligado, sem sidecar):** 420 localidades. Cidades (403): 313 `OFFICIAL_SVG` (78%), 46 `COAT_OF_ARMS` (11%),
   26 `AI` (6%), 18 `FALLBACK` (4%); antes (257 / 0 / 57 / 87). País e províncias 100% oficiais. 9 respostas 429/503 (Wikidata, Wikipédia, Commons), todas absorvidas por espera + retry, 0 falhas
   transitórias definitivas. **Causa de FALLBACK/AI que sobrou:** Wikidata lista em P17 todos os estados históricos primeiro (Bayreuth: Reino da Baviera, Sacro Império, Império Alemão e só então a

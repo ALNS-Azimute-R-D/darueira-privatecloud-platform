@@ -1246,8 +1246,16 @@ a API da Temporal UI exige sessão OIDC, e a leitura por gRPC no frontend (`temp
 - **Validação:** SQL da view testado antes no banco real dentro de `BEGIN … ROLLBACK` (6.049 linhas, profundidade 4, 6.019 com boundary). Pipeline `forgejo-ci-bookanything-backend-mxljc` Succeeded, imagem `2026.1230.084740-jvm`; no log do novo pod o Liquibase criou `databasechangelog` e executou o changeset `20261227140000-1-vw-geo-location-tree`; a view retorna 6.049 linhas. Antes do merge só rodavam os 2 workflows de sistema do Temporal.
 - **Em aberto (decisão do André, sem urgência):** `spring.jpa.hibernate.ddl-auto` segue `update` (sobrepõe o Liquibase; avaliar `validate`/`none`); apagar a branch remota `fix/liquibase-starter-and-baseline` no Forgejo.
 
-### 69. BookAnything: o import de GeoLocations não espera os artefatos do nível 2 `[dono: Claude — status: em andamento (02/01)]`
+### 69. BookAnything: o import de GeoLocations não espera os artefatos do nível 2 `[dono: Claude — status: feito e validado em 02/01]`
 - **Sintoma (André, 02/01):** no import de ESP e FRA (níveis 0, 1 e 2) o estágio `ARTIFACTS` mostra `total=0` no nível 2.
 - **Diagnóstico:** o consumer Kafka já inicia `geo-artifacts-<id>` para todos os níveis (181 de 181 nesse import), mas `geoLocationIdsOf` só resolve os níveis 0 e 1. O import publica "concluído" antes do fim dos artefatos do nível 2 e não contabiliza falhas. O ADR-0014 (item 5) não exclui o nível 2.
 - **Correção:** resolver as `CITY` de cada `PROVINCE` do país, com teste. Só a activity muda (sem versionamento de workflow).
 - **Fora do escopo:** nível 3 (`DISTRICT`), mesma lacuna. Validar o prazo de 90 min do estágio antes de um país grande (BRA nível 2).
+- **Handoff (02/01):** repo `bookanything-platform`, commit `747d4c3`, enviado direto ao `master` (sem PR: a branch local rastreava o `master`, erro do Claude ao criá-la). Imagem `2027.0102.004935-jvm`. Validado com PRT: nível 2 `total=308, succeeded=308, failed=0`, conclusão publicada depois dos artefatos. Não validado: build native.
+
+### 70. BookAnything: `maps-generator` reinicia sob carga e o import cai no gerador de mapas de reserva sem avisar `[dono: Claude — status: aberto]`
+- **Sintoma (02/01, import de PRT, 329 GeoLocations):** o liveness/readiness de `/healthz` (timeout 5 s, 3 falhas) estourou e o kubelet reiniciou o `maps-generator`. Houve 170 erros `Connection refused`, e 170 das 329 GeoLocations ficaram sem mapa GeoPandas (usaram o gerador SVG em Kotlin).
+- **Silencioso:** os workflows terminam com sucesso e o resumo do import mostra `failed=0`.
+- **Hipótese (não testada):** concorrência de artefatos 8 (`artifactsMaxConcurrentActivities` no chart) acima do que o `maps-generator` atende; a geração, por ser CPU-bound, pode bloquear o `/healthz`.
+- **Proposta:** (1) health check tolerante e que não dependa do trabalho em curso; (2) reduzir a concorrência; (3) a activity falhar e deixar o Temporal repetir antes de usar a reserva, e registrar quando usar a reserva.
+- **Depois do ajuste:** reimportar PRT para regenerar os mapas.
